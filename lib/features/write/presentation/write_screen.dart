@@ -369,6 +369,9 @@ class _WriteScreenState extends State<WriteScreen> {
         originalSentence: _controller.text.trim(),
         correctedSentence: correctedSentence,
         language: widget.language,
+        // For the games' copy only (step P.6): whether this text was
+        // typed or spoken.
+        inputMode: _inputMode,
       );
       if (!mounted) {
         return;

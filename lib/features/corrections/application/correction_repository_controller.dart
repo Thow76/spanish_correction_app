@@ -3,13 +3,21 @@ import 'package:flutter/foundation.dart';
 import '../../../core/enums/language.dart';
 import '../../../core/models/walkthrough_activity.dart';
 import '../../history/domain/correction_submission.dart';
+import '../../practice/application/practice_copies.dart';
 import '../../saved/domain/saved_correction.dart';
 import 'correction_repository.dart';
 
 class CorrectionRepositoryController extends ChangeNotifier {
-  CorrectionRepositoryController(this._repository);
+  CorrectionRepositoryController(
+    this._repository, {
+    PracticeCopies? practiceCopies,
+  }) : _practiceCopies = practiceCopies;
 
   final CorrectionRepository _repository;
+
+  /// The games' copies of saved points (step P.6). Removing a point from
+  /// Saved removes its copy here. None means there are no copies to remove.
+  final PracticeCopies? _practiceCopies;
 
   List<CorrectionSubmission> _recentSubmissions = const [];
   List<SavedCorrection> _savedCorrections = const [];
@@ -80,6 +88,14 @@ class CorrectionRepositoryController extends ChangeNotifier {
 
   Future<void> removeSavedCorrection(String id) async {
     await _repository.removeSavedCorrection(id);
+    // The games' copy goes with it, and everything kept under it (decision
+    // G4, point 5). If the practice database cannot be written, the point
+    // has still gone from Saved.
+    try {
+      await _practiceCopies?.removeCopyOf(id);
+    } catch (_) {
+      // Nothing to do: Saved is as the learner asked.
+    }
     _savedCorrections = await _repository.getSavedCorrections(
       language: _activeLanguage,
     );

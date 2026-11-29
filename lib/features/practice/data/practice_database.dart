@@ -435,7 +435,8 @@ class PracticeRules extends Table {
 
 /// The practice database.
 ///
-/// Nothing in the app opens it yet: step P.6 is the first to write to it.
+/// The app opens it the first time a point is saved or removed from Saved
+/// (step P.6, the games' copy of a saved point).
 @DriftDatabase(
   tables: [
     PracticeItems,

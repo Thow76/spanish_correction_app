@@ -11,6 +11,7 @@ import '../../corrections/application/submit_correction_use_case.dart';
 import '../../history/presentation/history_screen.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
+import '../../practice/application/practice_copies.dart';
 import '../../profile/application/profile_repository.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../saved/application/save_correction_use_case.dart';
@@ -30,6 +31,7 @@ class AppShell extends StatefulWidget {
     required this.walkthroughService,
     required this.newItemsMarker,
     required this.profileRepository,
+    this.practiceCopies,
     required this.language,
     required this.onChangeLanguage,
     super.key,
@@ -47,6 +49,10 @@ class AppShell extends StatefulWidget {
   /// Where the learner's interests are kept, for the profile screen
   /// (task 1.5).
   final ProfileRepository profileRepository;
+
+  /// Where the games' copy of each saved point is written (step P.6). None
+  /// means no copy is made.
+  final PracticeCopies? practiceCopies;
   final Language language;
   final VoidCallback onChangeLanguage;
 
@@ -96,6 +102,7 @@ class _AppShellState extends State<AppShell> {
   SaveCorrectionUseCase get _saveCorrectionUseCase => SaveCorrectionUseCase(
     correctionService: widget.correctionService,
     repositoryController: widget.repositoryController,
+    practiceCopies: widget.practiceCopies,
   );
 
   /// The bottom bar's History tab is second and Saved third.
