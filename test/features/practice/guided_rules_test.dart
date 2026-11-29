@@ -1,0 +1,228 @@
+// Offline tests for the Guided rules that need no storage (practice track,
+// step P.9; decision G6).
+import 'package:flutter_test/flutter_test.dart';
+import 'package:spanish_correction_app/features/practice/domain/guided_rules.dart';
+
+void main() {
+  group('group sizes and the split', () {
+    test('a Guided group is made at 5, 10 or 15', () {
+      expect(guidedGroupSizes, [5, 10, 15]);
+      for (final size in [5, 10, 15]) {
+        expect(isGuidedGroupSize(size), isTrue);
+      }
+      for (final size in [0, 1, 4, 6, 7, 11, 14, 16, 20, 30]) {
+        expect(isGuidedGroupSize(size), isFalse);
+      }
+    });
+
+    test('22 mistakes are split into 11 and 11', () {
+      expect(suggestedSplit(22), [11, 11]);
+    });
+
+    test('more than 15 take the groups needed at 15 each, sized evenly', () {
+      expect(suggestedSplit(16), [8, 8]);
+      expect(suggestedSplit(23), [12, 11]);
+      expect(suggestedSplit(30), [15, 15]);
+      expect(suggestedSplit(31), [11, 10, 10]);
+      expect(suggestedSplit(45), [15, 15, 15]);
+      expect(suggestedSplit(46), [12, 12, 11, 11]);
+    });
+
+    test('15 or fewer stay as one group, and none give no group', () {
+      expect(suggestedSplit(15), [15]);
+      expect(suggestedSplit(10), [10]);
+      expect(suggestedSplit(5), [5]);
+      expect(suggestedSplit(0), isEmpty);
+    });
+
+    test('every split uses each mistake once and no group is over 15', () {
+      for (var count = 1; count <= 200; count++) {
+        final sizes = suggestedSplit(count);
+        expect(sizes.fold<int>(0, (sum, size) => sum + size), count);
+        expect(sizes.every((size) => size <= largestGuidedGroup), isTrue);
+        expect(sizes.first - sizes.last, lessThanOrEqualTo(1));
+      }
+    });
+  });
+
+  group('one kind or mixed', () {
+    test('a suggested group starts as one kind for stages 1 to 3', () {
+      expect([1, 2, 3].map(startsAsOneKind), everyElement(isTrue));
+    });
+
+    test('and as mixed from stage 4', () {
+      expect([4, 5, 6].map(startsAsOneKind), everyElement(isFalse));
+    });
+
+    test('a mixed pick takes one from each kind in turn', () {
+      final picked = pickAcrossKinds([
+        ['a1', 'a2', 'a3', 'a4'],
+        ['b1'],
+        ['c1', 'c2'],
+      ], 5);
+      expect(picked, ['a1', 'b1', 'c1', 'a2', 'c2']);
+      expect(
+        pickAcrossKinds([
+          ['a1'],
+          ['b1'],
+        ], 5),
+        ['a1', 'b1'],
+      );
+    });
+  });
+
+  group('the gaps', () {
+    test('are one list: 1, 2, 4, 7 and 14 days', () {
+      expect(stageGaps, const [
+        Duration(days: 1),
+        Duration(days: 2),
+        Duration(days: 4),
+        Duration(days: 7),
+        Duration(days: 14),
+      ]);
+    });
+
+    test('each follows its stage, with 14 days before the final round', () {
+      expect(gapAfterStage(1), const Duration(days: 1));
+      expect(gapAfterStage(2), const Duration(days: 2));
+      expect(gapAfterStage(3), const Duration(days: 4));
+      expect(gapAfterStage(4), const Duration(days: 7));
+      expect(gapAfterStage(5), const Duration(days: 14));
+      expect(finalRoundRank, 6);
+    });
+
+    test('nothing follows the final round', () {
+      expect(gapAfterStage(6), isNull);
+      expect(gapAfterStage(0), isNull);
+    });
+  });
+
+  test('a mistake not on the ladder yet is played at stage 1', () {
+    expect(playingStageRank(0), 1);
+    expect(playingStageRank(1), 1);
+    expect(playingStageRank(4), 4);
+  });
+
+  group('one finished round', () {
+    const fresh = [
+      GroupMember(itemId: 'a'),
+      GroupMember(itemId: 'b'),
+      GroupMember(itemId: 'c'),
+    ];
+
+    test('a full round holds every mistake', () {
+      expect(nextRoundIsRetry(fresh), isFalse);
+      expect(membersForNextRound(fresh).map((m) => m.itemId), ['a', 'b', 'c']);
+    });
+
+    test('every answer right passes the group', () {
+      final verdict = judgeRound(
+        members: fresh,
+        rightByItem: {'a': true, 'b': true, 'c': true},
+      );
+      expect(verdict.wasRetry, isFalse);
+      expect(verdict.missed, isEmpty);
+      expect(verdict.toRevision, isEmpty);
+      expect(verdict.passesWith(3), isTrue);
+    });
+
+    test('one wrong answer is enough to stop the pass', () {
+      final verdict = judgeRound(
+        members: fresh,
+        rightByItem: {'a': true, 'b': false, 'c': true},
+      );
+      expect(verdict.missed, ['b']);
+      expect(verdict.failedRetries, {'b': 0});
+      expect(verdict.toRevision, isEmpty);
+      expect(verdict.passesWith(3), isFalse);
+    });
+
+    test('a retry holds only the missed ones', () {
+      const members = [
+        GroupMember(itemId: 'a'),
+        GroupMember(itemId: 'b', missedLastRound: true),
+        GroupMember(itemId: 'c', missedLastRound: true),
+      ];
+      expect(nextRoundIsRetry(members), isTrue);
+      expect(membersForNextRound(members).map((m) => m.itemId), ['b', 'c']);
+    });
+
+    test('wrong in the first retry counts one failed retry', () {
+      final verdict = judgeRound(
+        members: const [
+          GroupMember(itemId: 'a'),
+          GroupMember(itemId: 'b', missedLastRound: true),
+          GroupMember(itemId: 'c', missedLastRound: true),
+        ],
+        rightByItem: {'b': false, 'c': true},
+      );
+      expect(verdict.wasRetry, isTrue);
+      expect(verdict.missed, ['b']);
+      expect(verdict.failedRetries, {'b': 1});
+      expect(verdict.toRevision, isEmpty);
+    });
+
+    test('still wrong after two retries leaves for the revision group, and '
+        'the rest pass', () {
+      final verdict = judgeRound(
+        members: const [
+          GroupMember(itemId: 'a'),
+          GroupMember(itemId: 'b', missedLastRound: true, failedRetries: 1),
+        ],
+        rightByItem: {'b': false},
+      );
+      expect(verdict.toRevision, ['b']);
+      expect(verdict.missed, isEmpty);
+      expect(verdict.passesWith(2), isTrue);
+    });
+
+    test('a group that loses every mistake does not pass', () {
+      final verdict = judgeRound(
+        members: const [
+          GroupMember(itemId: 'b', missedLastRound: true, failedRetries: 1),
+        ],
+        rightByItem: {'b': false},
+      );
+      expect(verdict.toRevision, ['b']);
+      expect(verdict.passesWith(1), isFalse);
+    });
+
+    test('in a revision group it stays and its count starts again', () {
+      final verdict = judgeRound(
+        members: const [
+          GroupMember(itemId: 'a'),
+          GroupMember(itemId: 'b', missedLastRound: true, failedRetries: 1),
+        ],
+        rightByItem: {'b': false},
+        inRevisionGroup: true,
+      );
+      expect(verdict.toRevision, isEmpty);
+      expect(verdict.missed, ['b']);
+      expect(verdict.failedRetries, {'b': 0});
+    });
+
+    test('a round must report exactly its own mistakes', () {
+      expect(
+        () => judgeRound(members: fresh, rightByItem: {'a': true, 'b': true}),
+        throwsArgumentError,
+      );
+      expect(
+        () => judgeRound(
+          members: const [
+            GroupMember(itemId: 'a'),
+            GroupMember(itemId: 'b', missedLastRound: true),
+          ],
+          rightByItem: {'a': true, 'b': true},
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => judgeRound(
+          members: fresh,
+          rightByItem: {'a': true, 'b': true, 'x': true},
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+}
