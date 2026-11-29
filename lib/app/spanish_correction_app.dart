@@ -16,6 +16,9 @@ import '../features/introduction/presentation/introduction_screen.dart';
 import '../features/language_selection/language_selection_screen.dart';
 import '../features/navigation/application/new_items_marker.dart';
 import '../features/navigation/presentation/app_shell.dart';
+import '../features/practice/application/practice_copies.dart';
+import '../features/practice/data/database_practice_copies.dart';
+import '../features/practice/data/practice_database.dart';
 import '../features/profile/application/profile_repository.dart';
 import '../features/profile/data/file_profile_repository.dart';
 import '../features/saved/application/save_correction_use_case.dart';
@@ -45,6 +48,12 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
   late final WalkthroughService _walkthroughService;
   late final ProfileRepository _profileRepository;
   late final NewItemsMarker _newItemsMarker;
+
+  /// The games' database (step P.5), and the copies of saved points kept in
+  /// it (step P.6). The file is only opened the first time a point is saved
+  /// or removed.
+  late final PracticeDatabase _practiceDatabase;
+  late final PracticeCopies _practiceCopies;
   Language? _selectedLanguage;
   bool _isInitialising = true;
 
@@ -72,8 +81,11 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
       apiKey: config.openAiApiKey,
       model: config.openAiWalkthroughModel,
     );
+    _practiceDatabase = PracticeDatabase.onPhone();
+    _practiceCopies = DatabasePracticeCopies(_practiceDatabase);
     _repositoryController = CorrectionRepositoryController(
       FileCorrectionRepository(),
+      practiceCopies: _practiceCopies,
     );
     _profileRepository = FileProfileRepository();
     _newItemsMarker = NewItemsMarker(
@@ -81,6 +93,12 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     );
 
     _init();
+  }
+
+  @override
+  void dispose() {
+    _practiceDatabase.close();
+    super.dispose();
   }
 
   Future<void> _init() async {
@@ -150,6 +168,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
             saveCorrectionUseCase: SaveCorrectionUseCase(
               correctionService: _correctionService,
               repositoryController: _repositoryController,
+              practiceCopies: _practiceCopies,
             ),
             repositoryController: _repositoryController,
           ),
@@ -175,6 +194,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
         walkthroughService: _walkthroughService,
         newItemsMarker: _newItemsMarker,
         profileRepository: _profileRepository,
+        practiceCopies: _practiceCopies,
         language: selectedLanguage,
         onChangeLanguage: () => setState(() => _selectedLanguage = null),
       ),
