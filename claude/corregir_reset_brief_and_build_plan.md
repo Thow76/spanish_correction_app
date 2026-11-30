@@ -6,6 +6,7 @@ Direction is settled in `claude/corregir_current_app_and_direction.md`; decision
 
 ## 1. Change log
 
+- **2026-11-30 (B3a; adds 3.4b)** — After Andrew tried step 3.4 on his phone, the chat microphone moves from the phone's own speech recognition to OpenAI, with a setting "Show my words as I speak", off by default (off: record, then write out the words on stop, as on the Check a phrase page; on: words appear while speaking, with no pause ever ending the listening). New step 3.4b in two parts: a test program Andrew runs on his Mac first, then the app. It goes at the front of wave 3, and 3.5 follows its second part. Edits: slice 3 (3.4 note, 3.4b new), Build waves, Build progress.
 - **2026-11-26 (build waves)** — At Andrew's request the remaining 30 steps are built in five waves of steps that do not depend on each other, up to three pull requests a day, each wave starting once the previous one is merged; step pull requests no longer update Build progress, which is updated once per wave. P.12 is split into P.12a (prompt in the test program, measured by Andrew) and P.12b (the app). 5.2 now adds the notifications package and L.7 reuses it. P.1 ticked (pull request 202, merged 26 Nov). Edits: Build waves (new), L.7, Build progress.
 - **2026-11-26 (G13; adds slice L)** — The games screens are written as slice L, built straight after slice 3 and its practice track, before slice 4: L.1 Learn opens on the games (Traducir frases removed, the one-off import run), L.2 making a group, L.3 the game screens, L.4 a round from start to finish, L.5 Free play, L.6 the games' language setting, L.7 the daily reminder. The web app's screens and widgets are copied for reference into `docs/games_port_source/`. Edits: slice L (new), practice track intro, P.10, After the first build, Build progress.
 - **2026-11-26 (G12)** — Reminders: one a day at a time the learner picks in settings (6 pm to start), only on days when a group is open; tapping it opens Learn. No new step yet; it shapes the games screens slice.
@@ -387,8 +388,22 @@ All questions before the first build are decided (2 Nov 2026). See `claude/corre
   - Partner bubbles on the left, the learner's on the right, with day markers between days.
   - A back link to the list.
   - A message field that grows to about five lines, then scrolls inside itself, with no limit on a single message.
-  - Live speech through the phone's own recognition (for example `speech_to_text`), editable before sending.
+  - Live speech through the phone's own recognition (for example `speech_to_text`), editable before sending. (Built this way in step 3.4; replaced by step 3.4b after decision B3a, 30 Nov 2026.)
   - No "New question" control.
+- **3.4b The chat microphone (B3a).** The chat microphone uses OpenAI, not the phone's speech recognition. Two parts, each its own pull request.
+  - **Part 1, a test program for Andrew's Mac, before any app work.** `test/chat_microphone_harness.dart` reads the key from `OPENAI_API_KEY` or `.env`. It takes a few Spanish recordings Andrew makes, including some with long pauses, transcribes each with both models, and prints the results and writes a report: the recorded-speech model (`gpt-transcribe`) on the whole recording, and the live model (`gpt-live-transcribe`) fed the same recording at speaking pace with turn detection off. For the live model it also reports when the words arrived, so it is known whether they appear while speaking. Andrew runs it and confirms the Spanish is good before part 2 is built. Offline tests for everything that does not need the service.
+  - **Part 2, the app, once Andrew has confirmed part 1.**
+    - Remove the phone recogniser and the `speech_to_text` package (and the line added for it in the Android settings file).
+    - Both modes sit behind the one interface the chat view already talks to, with each model name in one setting.
+    - A setting, "Show my words as I speak", on the settings page, off by default. Off: the app records while the learner speaks, then writes out the words when they tap stop, like the Check a phrase page. On: words appear as the learner speaks, with turn detection off, so a pause never ends listening; only tapping stop does.
+    - Text already in the message field is kept, and the spoken words are added after it.
+    - Nothing that arrives after the learner starts editing may overwrite the edits.
+    - Starting again straight after a stop must work.
+    - If the connection drops, the words already shown are kept and one plain line says what happened.
+    - No time limit on speaking.
+    - Offline tests only, with no live AI calls.
+  - **Andrew tries on his phone:** a long message with pauses in each mode; stop, edit and start again; switching the setting on and off.
+  - Later, not in this step: the Check a phrase page also uses `whisper-1`, which is deprecated, and will need moving to the current model.
 - **3.5 Endings (B3, E1).**
   - The soft goodbye comes at about ten exchanges; after it the partner answers but asks nothing more.
   - Before each reply the app adds up all the characters in the chat. At 20,000 (one constant), the partner signs off and the field is replaced by "This chat has ended" and New chat.
@@ -498,11 +513,12 @@ From 27 Nov 2026 the remaining steps are built in waves instead of strictly one 
 | --- | --- | --- |
 | 1 | P.2, P.3, P.4 · P.5, 3.2, 3.3 · 5.1, P.12a | 3, 3, 2 |
 | 2 | P.6, P.7, P.9 · P.10, 3.4, 4.4 · 5.2 | 3, 3, 1 |
-| 3 | P.8, P.11, P.12b · 3.5, 4.1, L.2 · L.7 | 3, 3, 1 |
+| 3 | 3.4b part 1, P.8, P.11 · P.12b, 4.1, L.2 · L.7, 3.4b part 2, 3.5 | 3, 3, 3 |
 | 4 | L.1, L.3, 4.3 · 5.3 | 3, 1 |
 | 5 | L.4, L.5, L.6 · 4.2 | 3, 1 |
 
 - **P.12 is split in two.** P.12a: the prompt change in the test program only (`test/two_step_suggestions_prompt_harness.dart`), with offline tests; Andrew runs the measurement on his Mac and pastes back the figures. P.12b: once those figures are recorded and Andrew is content, the app's prompt and the suggestion client read the field, and P.6 copies it onto the games' copy. If P.12a's figures are not in by the time wave 3 starts, P.12b waits and the rest of wave 3 goes ahead without it.
+- **3.4b is in two parts and comes first in wave 3 (B3a, 30 Nov 2026).** Part 1 is the test program for Andrew's Mac; at his request it was opened on 30 Nov 2026, before the last step of wave 2. Part 2, the app, is opened only once Andrew has run part 1 and confirmed the Spanish is good; until then the rest of wave 3 goes ahead without it. 3.5 is opened only once part 2 is merged, because both change the chat view's message bar; this is the one place where a step waits for another in its own wave.
 - **The notifications package.** 5.2 now comes before L.7, so 5.2 adds `flutter_local_notifications` and asks permission; L.7 reuses them.
 
 ### Build progress
@@ -541,7 +557,7 @@ Kept by the scheduled build run. From 27 Nov 2026 it is updated once per wave (s
 - [x] **5.1 Partner settings (B4).** Done 28 Nov 2026 (pull request 212, merged into main by Andrew on 28 Nov 2026). For Spanish, the settings sheet (the cog) has a new line, "Partner greetings", opening a page with one switch and one or two greeting times, saved straight away with the app's other settings (`lib/features/conversation/domain/partner_settings.dart`, `data/partner_settings_store.dart`, `presentation/partner_settings_screen.dart`; the line is in `app_shell.dart`). Nothing happens at the set times yet; that is 5.2 and 5.3. Claude's readings, open to correction: greetings start switched off; switching on for the first time sets one time, 6:00 pm; the last time cannot be removed while greetings are on; the missing-words switch is not on this page yet. 27 offline tests. Andrew was asked to review and accept the pull request, then on his phone tap the cog and "Partner greetings", switch greetings on, change the time, add a second time and remove one, close and reopen the app to check the page shows what he left, and switch greetings off and on again to see his times come back.
 - [x] **P.12a The subcategory prompt in the test program.** Done 28 Nov 2026 (pull request 213, merged into main by Andrew on 28 Nov 2026). `test/two_step_suggestions_prompt_harness.dart` has a new switch, `TWO_STEP_SUBCATEGORY=true`, off unless set: with it on, step 1 also names one subcategory from G4's list for each point, in the same call, and the report gains a "Subcategories" section. The app's own prompts and the suggestion client were not changed. 11 new offline tests. Andrew was asked to review and accept the pull request, then run the test program twice on his Mac on all 84 sentences, five times each (once without and once with subcategories), paste back the figures, and say whether he is content for P.12b. He did so on 28 Nov 2026: the figures and his go-ahead are in the "Done outside the plan" list below and in `docs/two_step_subcategory_results.md` (pull request 214).
 - [ ] Wave 2: P.6 (the games' copy on save), P.7 (question rules), P.9 (Guided and Free rules), P.10 (translation stage), 3.4 (chat view), 4.4 (History trimming), 5.2 (notifications)
-- [ ] Wave 3: P.8 (questions on save), P.11 (one-off import), P.12b (subcategory in the app), 3.5 (endings), 4.1 (the check after each sitting), L.2 (making a group), L.7 (daily reminder)
+- [ ] Wave 3: 3.4b part 1 (the chat microphone test program, for Andrew's Mac), P.8 (questions on save), P.11 (one-off import), P.12b (subcategory in the app), 4.1 (the check after each sitting), L.2 (making a group), L.7 (daily reminder), 3.4b part 2 (the chat microphone in the app, once Andrew confirms part 1), 3.5 (endings, after 3.4b part 2)
 - [ ] Wave 4: L.1 (Learn opens on the games), L.3 (game screens), 4.3 (History cards), 5.3 (the opener)
 - [ ] Wave 5: L.4 (a round from start to finish), L.5 (Free play), L.6 (the games' language setting), 4.2 (the strip)
 
