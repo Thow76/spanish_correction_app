@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
 import 'package:spanish_correction_app/core/services/walkthrough_service.dart';
 import 'package:spanish_correction_app/features/conversation/application/chat_services.dart';
+import 'package:spanish_correction_app/features/conversation/data/chat_microphone_settings_store.dart';
 import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
 import 'package:spanish_correction_app/features/conversation/presentation/chat_screen.dart';
 import 'package:spanish_correction_app/features/corrections/application/correction_repository_controller.dart';
@@ -231,6 +232,70 @@ void main() {
 
       expect(find.text('+ New chat'), findsNothing);
       expect(find.text('No chats yet'), findsOneWidget);
+    });
+  });
+
+  group('the setting "Show my words as I speak" (decision B3a)', () {
+    final theSwitch = find.byKey(
+      const ValueKey('settings-show-words-as-i-speak'),
+    );
+
+    Future<void> openSettings(WidgetTester tester) async {
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is on the settings page, off to start with', (tester) async {
+      await pumpShell(tester, Language.spanish);
+      await openSettings(tester);
+
+      expect(find.text('Show my words as I speak'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(theSwitch).value, isFalse);
+      expect(
+        await const ChatMicrophoneSettingsStore().showWordsAsISpeak(),
+        isFalse,
+      );
+    });
+
+    testWidgets('switching it on is remembered, and so is switching it '
+        'off again', (tester) async {
+      await pumpShell(tester, Language.spanish);
+      await openSettings(tester);
+
+      await tester.tap(theSwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(theSwitch).value, isTrue);
+      expect(
+        await const ChatMicrophoneSettingsStore().showWordsAsISpeak(),
+        isTrue,
+      );
+
+      await tester.tap(theSwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(theSwitch).value, isFalse);
+      expect(
+        await const ChatMicrophoneSettingsStore().showWordsAsISpeak(),
+        isFalse,
+      );
+    });
+
+    testWidgets('a stored "on" shows as on when the app opens', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        ChatMicrophoneSettingsStore.keyShowWordsAsISpeak: true,
+      });
+      await pumpShell(tester, Language.spanish);
+      await openSettings(tester);
+
+      expect(tester.widget<SwitchListTile>(theSwitch).value, isTrue);
+    });
+
+    testWidgets('is not shown for Portuguese, which has no chats', (
+      tester,
+    ) async {
+      await pumpShell(tester, Language.portuguese);
+      await openSettings(tester);
+
+      expect(theSwitch, findsNothing);
     });
   });
 

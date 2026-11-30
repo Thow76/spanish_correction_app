@@ -47,9 +47,6 @@ dependencies:
   drift: ">=2.31.0 <2.32.0"
   sqlite3_flutter_libs: ^0.5.0
   path: ^1.9.1
-  # Turns speech into words as the learner speaks in a chat, using the
-  # phone's own speech recognition (build step 3.4).
-  speech_to_text: ^7.4.0
 
 dev_dependencies:
   flutter_test:

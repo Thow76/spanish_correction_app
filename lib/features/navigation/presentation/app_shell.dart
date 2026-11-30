@@ -10,6 +10,7 @@ import '../../conversation/presentation/partner_settings_screen.dart';
 import '../../corrections/application/submit_correction_use_case.dart';
 import '../../history/presentation/history_screen.dart';
 import '../../conversation/application/chat_services.dart';
+import '../../conversation/data/chat_microphone_settings_store.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
 import '../../practice/application/practice_copies.dart';
@@ -69,6 +70,10 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   bool _skipLanguageSelection = false;
+
+  /// The chat microphone's setting, "Show my words as I speak" (decision
+  /// B3a). Off until the learner switches it on.
+  bool _showWordsAsISpeak = false;
 
   @override
   void initState() {
@@ -132,10 +137,13 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final showWordsAsISpeak = await const ChatMicrophoneSettingsStore()
+        .showWordsAsISpeak();
     if (mounted) {
       setState(() {
         _skipLanguageSelection =
             prefs.getBool(_keySkipLanguageSelection) ?? false;
+        _showWordsAsISpeak = showWordsAsISpeak;
       });
     }
   }
@@ -349,6 +357,37 @@ class _AppShellState extends State<AppShell> {
                             builder: (_) => const PartnerSettingsScreen(),
                           ),
                         );
+                      },
+                    ),
+                  // The chat microphone's setting (decision B3a), for
+                  // Spanish only, as chats are.
+                  if (_hasHome)
+                    SwitchListTile(
+                      key: const ValueKey('settings-show-words-as-i-speak'),
+                      title: const Text(
+                        'Show my words as I speak',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'In a chat. When off, your words are written out '
+                        'after you tap stop.',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      value: _showWordsAsISpeak,
+                      activeThumbColor: AppColors.cyan,
+                      activeTrackColor: AppColors.cyan.withValues(alpha: 0.4),
+                      onChanged: (value) async {
+                        setState(() => _showWordsAsISpeak = value);
+                        setSheetState(() {});
+                        await const ChatMicrophoneSettingsStore()
+                            .setShowWordsAsISpeak(value);
                       },
                     ),
                   SwitchListTile(

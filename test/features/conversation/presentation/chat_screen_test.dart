@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
 import 'package:spanish_correction_app/features/conversation/application/chat_services.dart';
+import 'package:spanish_correction_app/features/conversation/application/live_speech.dart';
 import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
 import 'package:spanish_correction_app/features/conversation/presentation/chat_screen.dart';
 
@@ -353,8 +354,200 @@ void main() {
     await tester.tap(mic);
     await tester.pump();
 
-    expect(find.textContaining('Speech is not available'), findsOneWidget);
+    expect(
+      find.textContaining('The microphone is not available'),
+      findsOneWidget,
+    );
     expect(tester.widget<TextField>(field).readOnly, isFalse);
+  });
+
+  group('the chat microphone (decision B3a, build step 3.4b)', () {
+    final line = find.byKey(const ValueKey('chat-mic-line'));
+
+    String fieldText(WidgetTester tester) =>
+        tester.widget<TextField>(field).controller!.text;
+
+    testWidgets('with words written out after the stop: the learner sees '
+        'that it is listening, then that the words are being written '
+        'out, then the words', (tester) async {
+      speech.holdStop = true;
+      await pumpChat(tester, emptyChat());
+
+      await tester.tap(mic);
+      await tester.pump();
+      expect(tester.widget<Text>(line).data, contains('Listening'));
+      expect(fieldText(tester), isEmpty);
+
+      await tester.tap(mic);
+      await tester.pump();
+      expect(tester.widget<Text>(line).data, 'Writing out your words…');
+      // Until the words are in, nothing can be typed, sent or restarted.
+      expect(tester.widget<TextField>(field).readOnly, isTrue);
+      expect(tester.widget<IconButton>(mic).onPressed, isNull);
+      expect(tester.widget<IconButton>(send).onPressed, isNull);
+
+      speech.hear('hoy hice pan');
+      speech.ends();
+      await tester.pump();
+      expect(fieldText(tester), 'hoy hice pan');
+      expect(line, findsNothing);
+      expect(tester.widget<TextField>(field).readOnly, isFalse);
+      expect(tester.widget<IconButton>(mic).onPressed, isNotNull);
+      expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+    });
+
+    testWidgets('text already in the field is kept, and the spoken words '
+        'are added after it', (tester) async {
+      await pumpChat(tester, emptyChat());
+      await tester.enterText(field, 'Ayer por la tarde');
+      await tester.pump();
+
+      await tester.tap(mic);
+      await tester.pump();
+      speech.hear('fui');
+      speech.hear('fui al mercado');
+      await tester.tap(mic);
+      await tester.pump();
+
+      expect(fieldText(tester), 'Ayer por la tarde fui al mercado');
+    });
+
+    testWidgets('nothing that arrives after the learner starts editing '
+        'overwrites the edits', (tester) async {
+      await pumpChat(tester, emptyChat());
+      await tester.tap(mic);
+      await tester.pump();
+      speech.hear('hoy hice pam');
+      await tester.tap(mic);
+      await tester.pump();
+
+      await tester.enterText(field, 'Hoy hice pan.');
+      await tester.pump();
+      // A late message from the service, after the stop.
+      speech.hear('hoy hice pam con arina');
+      speech.ends(problem: 'late');
+      await tester.pump();
+
+      expect(fieldText(tester), 'Hoy hice pan.');
+      expect(line, findsNothing);
+    });
+
+    testWidgets('while the microphone is on the field cannot be typed in, '
+        'and nothing can be sent', (tester) async {
+      await pumpChat(tester, emptyChat());
+      await tester.enterText(field, 'Hola');
+      await tester.pump();
+      expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+
+      await tester.tap(mic);
+      await tester.pump();
+
+      expect(tester.widget<TextField>(field).readOnly, isTrue);
+      expect(tester.widget<IconButton>(send).onPressed, isNull);
+    });
+
+    testWidgets('stop, edit, and start again straight away: the second '
+        'stretch works and adds to the edited text', (tester) async {
+      await pumpChat(tester, emptyChat());
+      await tester.tap(mic);
+      await tester.pump();
+      speech.hear('hoy hice pam');
+      await tester.tap(mic);
+      await tester.pump();
+      await tester.enterText(field, 'Hoy hice pan');
+      await tester.pump();
+
+      await tester.tap(mic);
+      await tester.pump();
+      expect(speech.starts, 2);
+      expect(speech.listening, isTrue);
+      speech.hear('con harina integral');
+      await tester.tap(mic);
+      await tester.pump();
+
+      expect(fieldText(tester), 'Hoy hice pan con harina integral');
+      // Words from the first stretch cannot come back.
+      await typeAndSend(tester, 'Hoy hice pan con harina integral.');
+      expect(repository.chats.single.turns.first.isSpoken, isTrue);
+    });
+
+    testWidgets('if the connection drops, the words already shown are '
+        'kept and one plain line says what happened', (tester) async {
+      await pumpChat(tester, emptyChat());
+      await tester.tap(mic);
+      await tester.pump();
+      speech.hear('hoy hice pan y luego');
+
+      speech.ends(
+        problem:
+            'The connection dropped, so listening stopped. Your words '
+            'so far are kept.',
+      );
+      await tester.pump();
+
+      expect(fieldText(tester), 'hoy hice pan y luego');
+      expect(
+        tester.widget<Text>(line).data,
+        startsWith('The connection dropped'),
+      );
+      expect(tester.widget<TextField>(field).readOnly, isFalse);
+      expect(tester.widget<IconButton>(mic).tooltip, 'Speak');
+
+      // The line goes when the microphone is used again.
+      await tester.tap(mic);
+      await tester.pump();
+      expect(tester.widget<Text>(line).data, contains('Listening'));
+      expect(speech.starts, 2);
+    });
+
+    testWidgets('a problem that ends the listening before it has begun is '
+        'still shown, and the microphone is free again', (tester) async {
+      await pumpChat(tester, emptyChat());
+      final real = speech;
+      // A microphone that reports the end while it is still starting, as
+      // when the connection cannot be opened.
+      final failing = _EndsWhileStarting(real);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(
+            chat: emptyChat(),
+            services: ChatServices(
+              repository: repository,
+              partner: partner.client,
+              speech: failing,
+              now: () => now,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(mic);
+      await tester.pump();
+
+      expect(tester.widget<Text>(line).data, 'Could not connect.');
+      expect(tester.widget<IconButton>(mic).tooltip, 'Speak');
+      expect(tester.widget<IconButton>(mic).onPressed, isNotNull);
+      expect(tester.widget<TextField>(field).readOnly, isFalse);
+    });
+
+    testWidgets('the line about a problem goes when a message is sent', (
+      tester,
+    ) async {
+      await pumpChat(tester, emptyChat());
+      await tester.tap(mic);
+      await tester.pump();
+      speech.hear('hola');
+      speech.ends(problem: 'The connection dropped.');
+      await tester.pump();
+      expect(line, findsOneWidget);
+
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+
+      expect(line, findsNothing);
+      expect(repository.chats.single.turns.first.text, 'hola');
+    });
   });
 
   testWidgets('when no reply comes through, the message is kept and Try '
@@ -407,4 +600,25 @@ void main() {
     expect(repository.chats, isEmpty);
     expect(partner.replyCalls, isEmpty);
   });
+}
+
+/// A microphone whose listening ends, with a problem, before `start` has
+/// returned.
+class _EndsWhileStarting implements LiveSpeech {
+  _EndsWhileStarting(this.inner);
+
+  final FakeLiveSpeech inner;
+
+  @override
+  Future<bool> start({
+    required Language language,
+    required void Function(String words) onWords,
+    required void Function(String? problem) onStopped,
+  }) async {
+    onStopped('Could not connect.');
+    return true;
+  }
+
+  @override
+  Future<void> stop() async {}
 }

@@ -18,8 +18,10 @@ const untitledChatTitle = 'Nuevo chat';
 /// the left, the learner's on the right, a marker wherever the day changes,
 /// a back link to the list, and a message field that grows to about five
 /// lines and then scrolls inside itself. A single message has no limit.
-/// The microphone turns speech into words in the field as the learner
-/// speaks, and they can be changed before sending. There is no "New
+/// The microphone puts the learner's spoken words in the field, after
+/// anything already written there, and they can be changed before sending
+/// (decision B3a, build step 3.4b: either after the stop, or while
+/// speaking, by the setting "Show my words as I speak"). There is no "New
 /// question" control: the learner just asks the partner.
 ///
 /// The endings (the soft goodbye's count and the size limit) are step 3.5.
@@ -60,7 +62,22 @@ class _ChatScreenState extends State<ChatScreen> {
   /// there.
   late bool _replyFailed = ChatConversation.awaitsReply(widget.chat);
 
+  /// True from the tap on the microphone until listening has begun.
+  bool _starting = false;
+
   bool _listening = false;
+
+  /// True from the learner's stop until their last words are in the field.
+  bool _finishing = false;
+
+  /// One plain line about the microphone when something went wrong, or
+  /// null. It goes when the microphone is next used or a message is sent.
+  String? _speechProblem;
+
+  /// Whether the microphone is in use in any way. The field cannot be
+  /// typed in meanwhile, so nothing the learner types can be overwritten
+  /// by words still arriving.
+  bool get _micBusy => _starting || _listening || _finishing;
 
   /// Whether any of the words now in the field were spoken.
   bool _spoken = false;
@@ -69,8 +86,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// after it.
   String _textBeforeSpeech = '';
 
-  /// Goes up each time listening starts and each time a message is sent,
-  /// so words that arrive late from an earlier stretch are ignored.
+  /// Goes up each time listening starts, each time it ends and each time
+  /// a message is sent. Words belong to one round; once it has moved on,
+  /// words that arrive late are ignored, so they can never overwrite what
+  /// the learner has typed since.
   int _speechRound = 0;
 
   @override
@@ -83,7 +102,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _speechRound++;
-    if (_listening) {
+    if (_micBusy) {
       widget.services.speech.stop();
     }
     _field.removeListener(_onFieldChanged);
@@ -93,14 +112,16 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _onFieldChanged() {
-    if (_field.text.isEmpty && !_listening) {
+    if (_field.text.isEmpty && !_micBusy) {
       _spoken = false;
     }
     // The Send arrow lights up only when there is something to send.
     if (mounted) setState(() {});
   }
 
-  bool get _canSend => !_busy && _field.text.trim().isNotEmpty;
+  /// A message can be sent once the microphone has finished, so that the
+  /// learner's last spoken words are in it.
+  bool get _canSend => !_busy && !_micBusy && _field.text.trim().isNotEmpty;
 
   /// Whether the chat is waiting for a reply that is not on its way.
   bool get _needsRetry =>
@@ -109,9 +130,6 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _send() async {
     if (!_canSend) return;
     _speechRound++;
-    if (_listening) {
-      await widget.services.speech.stop();
-    }
     final text = _field.text.trim();
     final input = _spoken
         ? CorrectionInputMode.spoken
@@ -119,7 +137,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _field.clear();
     _spoken = false;
     setState(() {
-      _listening = false;
+      _speechProblem = null;
       _busy = true;
       _replyFailed = false;
     });
@@ -162,45 +180,79 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToEnd();
   }
 
+  /// The line shown when the microphone could not be used at all.
+  static const _micUnavailableLine =
+      'The microphone is not available. Check in your phone\'s settings '
+      'that Corregir may use it.';
+
   Future<void> _toggleSpeech() async {
     final speech = widget.services.speech;
+    if (_starting || _finishing) return;
     if (_listening) {
+      // The learner's stop. Their last words may still be on their way;
+      // the field stays as it is until they are in.
+      setState(() => _finishing = true);
       await speech.stop();
       return;
     }
+
     final round = ++_speechRound;
+    var over = false;
+    // Whatever is already in the field is kept; spoken words go after it.
     _textBeforeSpeech = _field.text.trimRight();
-    final started = await speech.start(
-      language: _chat.language,
-      onWords: (words) {
-        if (round != _speechRound || !mounted) return;
-        if (words.trim().isNotEmpty) _spoken = true;
-        final text = _textBeforeSpeech.isEmpty
-            ? words
-            : '$_textBeforeSpeech $words';
-        _field.value = TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-        );
-      },
-      onStopped: () {
-        if (round != _speechRound || !mounted) return;
-        setState(() => _listening = false);
-      },
-    );
-    if (!mounted || round != _speechRound) return;
-    if (started) {
-      setState(() => _listening = true);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Speech is not available. Check in your phone\'s settings that '
-            'Corregir may use the microphone.',
-          ),
-        ),
+    setState(() {
+      _starting = true;
+      _speechProblem = null;
+    });
+    bool started;
+    try {
+      started = await speech.start(
+        language: _chat.language,
+        onWords: (words) {
+          if (round != _speechRound || !mounted) return;
+          if (words.trim().isEmpty) return;
+          _spoken = true;
+          final text = _textBeforeSpeech.isEmpty
+              ? words
+              : '$_textBeforeSpeech $words';
+          _field.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+        },
+        onStopped: (problem) {
+          over = true;
+          if (round != _speechRound) return;
+          // The round is closed: nothing that arrives from here on can
+          // touch the field.
+          _speechRound++;
+          if (!mounted) return;
+          setState(() {
+            _starting = false;
+            _listening = false;
+            _finishing = false;
+            _speechProblem = problem;
+          });
+        },
       );
+    } catch (_) {
+      started = false;
     }
+    if (!mounted || over) return;
+    if (round != _speechRound) return;
+    setState(() {
+      _starting = false;
+      _listening = started;
+      if (!started) _speechProblem = _micUnavailableLine;
+    });
+  }
+
+  /// The one line above the message field about the microphone, or null.
+  String? get _micLine {
+    if (_finishing) return 'Writing out your words…';
+    if (_listening) return 'Listening. Tap the microphone when you finish.';
+    if (_starting) return 'Starting…';
+    return _speechProblem;
   }
 
   void _jumpToEnd() {
@@ -241,6 +293,26 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: AppColors.textPrimary.withValues(alpha: 0.12),
                 ),
                 Expanded(child: _messages()),
+                if (_micLine != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.xs,
+                      AppSpacing.lg,
+                      0,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _micLine!,
+                        key: const ValueKey('chat-mic-line'),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
                 _messageBar(),
               ],
             ),
@@ -315,9 +387,9 @@ class _ChatScreenState extends State<ChatScreen> {
               // inside itself. No limit on a single message (B5).
               minLines: 1,
               maxLines: _fieldMaxLines,
-              // While the phone is listening the words come from speech;
-              // they can be changed as soon as listening stops.
-              readOnly: _listening,
+              // While the microphone is in use the words come from speech;
+              // they can be changed as soon as it has finished.
+              readOnly: _micBusy,
               textCapitalization: TextCapitalization.sentences,
               keyboardType: TextInputType.multiline,
               style: const TextStyle(
@@ -326,7 +398,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               cursorColor: AppColors.cyan,
               decoration: InputDecoration(
-                hintText: _listening ? 'Listening…' : 'Message',
+                hintText: 'Message',
                 hintStyle: const TextStyle(color: AppColors.textDisabled),
                 filled: true,
                 fillColor: AppColors.surface,
@@ -345,7 +417,7 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             key: const ValueKey('chat-mic'),
             tooltip: _listening ? 'Stop listening' : 'Speak',
-            onPressed: _toggleSpeech,
+            onPressed: _starting || _finishing ? null : _toggleSpeech,
             icon: Icon(_listening ? Icons.mic : Icons.mic_none),
             color: _listening ? AppColors.coral : AppColors.cyan,
           ),
