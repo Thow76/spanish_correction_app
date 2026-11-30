@@ -53,7 +53,7 @@ void main() {
       expect(prompt, contains('Spanish'));
       expect(prompt, contains('television'));
       expect(prompt, contains('other people talking'));
-      expect(prompt, contains('in any language'));
+      expect(prompt, contains('comes from the background and is left out'));
       expect(prompt, contains('write nothing'));
     });
 
@@ -65,13 +65,27 @@ void main() {
       expect(prompt, contains('translate'));
     });
 
-    test('an English word said on purpose stays in English, and no word '
-        'is to be turned into a third language', () {
+    test('English is kept in two cases only: a name or title, and a word '
+        'the learner is asking about', () {
       final prompt = chatSpeechPrompt(Language.spanish);
-      expect(prompt, contains('write it in English, exactly as said'));
-      expect(prompt, contains('never write a word in any other language'));
-      // English is no longer named among the things to leave out.
-      expect(prompt, isNot(contains('including English')));
+      expect(prompt, contains('in two cases only'));
+      expect(prompt, contains('a name or title that is in English'));
+      expect(prompt, contains('¿Cómo se dice ... en español?'));
+      expect(prompt, contains('No sé cómo se dice ...'));
+      expect(prompt, contains('written in English, exactly as said'));
+    });
+
+    test('any other English counts as background, and no word is ever '
+        'written in a third language', () {
+      final prompt = chatSpeechPrompt(Language.spanish);
+      expect(prompt, contains('Any other English'));
+      expect(
+        prompt,
+        contains(
+          'Never write a word in a language other than Spanish or '
+          'English',
+        ),
+      );
     });
   });
 
