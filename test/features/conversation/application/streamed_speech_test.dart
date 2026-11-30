@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
 import 'package:spanish_correction_app/features/conversation/application/streamed_speech.dart';
+import 'package:spanish_correction_app/features/conversation/domain/chat_speech_prompt.dart';
 
 import '../chat_test_support.dart';
 
@@ -71,7 +72,11 @@ void main() {
       expect(input['transcription'], {
         'model': 'gpt-live-transcribe',
         'language': 'es',
+        'prompt': chatSpeechPrompt(Language.spanish),
       });
+      // Set for a phone held close, so a television across the room is
+      // turned down.
+      expect(input['noise_reduction'], {'type': 'near_field'});
       expect(input['format'], {'type': 'audio/pcm', 'rate': 24000});
       expect(input.containsKey('turn_detection'), isTrue);
       expect(input['turn_detection'], isNull);

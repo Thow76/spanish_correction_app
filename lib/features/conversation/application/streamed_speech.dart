@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../../core/enums/language.dart';
+import '../domain/chat_speech_prompt.dart';
 import '../domain/live_words.dart';
 import 'live_speech.dart';
 import 'mic_recorder.dart';
@@ -41,12 +42,14 @@ const liveSpeechNothingHeardLine = 'Nothing was heard.';
 const liveSpeechSampleRate = 24000;
 
 /// The first message of a live session: transcription only, in
-/// [languageCode], with turn detection off. Turn detection is the service
+/// [languageCode], guided by [prompt], with the service's noise reduction
+/// set for a microphone held close, and with turn detection off. Turn detection is the service
 /// deciding by itself that the speaker has finished; with it off, a pause
 /// never ends the listening (decision B3a).
 Map<String, Object?> liveSpeechSessionUpdate({
   required String model,
   required String languageCode,
+  required String prompt,
 }) => {
   'type': 'session.update',
   'session': {
@@ -54,7 +57,15 @@ Map<String, Object?> liveSpeechSessionUpdate({
     'audio': {
       'input': {
         'format': {'type': 'audio/pcm', 'rate': liveSpeechSampleRate},
-        'transcription': {'model': model, 'language': languageCode},
+        'transcription': {
+          'model': model,
+          'language': languageCode,
+          'prompt': prompt,
+        },
+        // A phone held near the mouth: quieter, further-off sound, such as
+        // a television across the room, is turned down before the model
+        // hears it.
+        'noise_reduction': {'type': 'near_field'},
         'turn_detection': null,
       },
     },
@@ -141,6 +152,7 @@ class StreamedSpeech implements LiveSpeech {
       connect: _connect,
       model: model,
       languageCode: language == Language.portuguese ? 'pt' : 'es',
+      prompt: chatSpeechPrompt(language),
     );
     return true;
   }
@@ -195,6 +207,7 @@ class _LiveStretch {
     required LiveSpeechConnector connect,
     required String model,
     required String languageCode,
+    required String prompt,
   }) async {
     try {
       final channel = await connect();
@@ -204,7 +217,13 @@ class _LiveStretch {
         onError: (Object _) => _connectionGone(),
         onDone: _connectionGone,
       );
-      _send(liveSpeechSessionUpdate(model: model, languageCode: languageCode));
+      _send(
+        liveSpeechSessionUpdate(
+          model: model,
+          languageCode: languageCode,
+          prompt: prompt,
+        ),
+      );
     } catch (_) {
       await _finish(liveSpeechNoConnectionLine);
       return;

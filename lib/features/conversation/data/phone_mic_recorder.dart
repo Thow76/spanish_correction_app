@@ -6,6 +6,10 @@ import '../application/mic_recorder.dart';
 
 /// The phone's microphone through the `record` package, which the Check a
 /// phrase page already uses (build step 3.4b).
+///
+/// The phone's own noise suppression and level control are switched on,
+/// so that sound from further away, such as a television, is quieter than
+/// the learner's voice before it is sent anywhere.
 class PhoneMicRecorder implements MicRecorder {
   PhoneMicRecorder() : _recorder = AudioRecorder();
 
@@ -23,6 +27,8 @@ class PhoneMicRecorder implements MicRecorder {
       numChannels: 1,
       sampleRate: 44100,
       bitRate: 48000,
+      noiseSuppress: true,
+      autoGain: true,
     ),
     path: path,
   );
@@ -33,6 +39,8 @@ class PhoneMicRecorder implements MicRecorder {
       encoder: AudioEncoder.pcm16bits,
       numChannels: 1,
       sampleRate: MicRecorder.streamSampleRate,
+      noiseSuppress: true,
+      autoGain: true,
     ),
   );
 

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../../../core/enums/language.dart';
+import '../domain/chat_speech_prompt.dart';
 
 /// Thrown when a recording could not be written out.
 class SpeechFileTranscriptionException implements Exception {
@@ -45,6 +46,7 @@ class OpenAiSpeechFileTranscriber {
       boundary: boundary,
       model: model,
       languageCode: language == Language.portuguese ? 'pt' : 'es',
+      prompt: chatSpeechPrompt(language),
       fileName: audioPath.split(Platform.pathSeparator).last,
       fileBytes: await file.readAsBytes(),
     );
@@ -71,6 +73,7 @@ List<int> speechFileRequestBody({
   required String boundary,
   required String model,
   required String languageCode,
+  required String prompt,
   required String fileName,
   required List<int> fileBytes,
 }) {
@@ -87,6 +90,7 @@ List<int> speechFileRequestBody({
 
   field('model', model);
   field('language', languageCode);
+  field('prompt', prompt);
   field('response_format', 'json');
   body.add(
     utf8.encode(
