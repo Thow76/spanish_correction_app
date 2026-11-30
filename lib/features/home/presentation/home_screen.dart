@@ -1,25 +1,90 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/enums/language.dart';
 import '../../../shared/design/app_colors.dart';
 import '../../../shared/design/app_spacing.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../../shared/widgets/empty_state_panel.dart';
+import '../../conversation/application/chat_conversation.dart';
+import '../../conversation/application/chat_services.dart';
+import '../../conversation/domain/chat.dart';
+import '../../conversation/domain/chat_day.dart';
+import '../../conversation/presentation/chat_screen.dart';
 
 /// Home: the first place in the bottom bar and what the app opens on
-/// (decision B1; build step 3.1).
+/// (decision B1; build steps 3.1 and 3.4).
 ///
-/// Under the header sits a band of labelled icons (B2). In this step it holds
-/// Check a phrase only: Scrapbook and Goals are hidden until they are built
-/// (F1). Under the band is the list of chats (B3), which stays empty until
-/// steps 3.2 to 3.4 give it chats and a New chat control.
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({required this.onCheckAPhrase, super.key});
+/// Under the header sits a band of labelled icons (B2). It holds Check a
+/// phrase only: Scrapbook and Goals are hidden until they are built (F1).
+/// Under the band is the list of chats (B3), newest first, each with its
+/// short title, and a "+ New chat" control. Tapping a chat opens it; the
+/// opened chat fills the screen without the icons.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    required this.onCheckAPhrase,
+    this.chatServices,
+    this.language = Language.spanish,
+    super.key,
+  });
 
   /// Opens the Check a phrase page, today's Write page as it is (B5).
   final VoidCallback onCheckAPhrase;
 
+  /// What chats need. Without it the list stays empty and there is no New
+  /// chat control.
+  final ChatServices? chatServices;
+
+  /// The language chats are held in.
+  final Language language;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  List<Chat> _chats = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChats();
+  }
+
+  Future<void> _loadChats() async {
+    final services = widget.chatServices;
+    if (services == null) return;
+    List<Chat> chats;
+    try {
+      chats = await services.repository.getChats(language: widget.language);
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _chats = chats);
+  }
+
+  /// Opens [chat], or an empty chat for the learner to start when there is
+  /// none. The list is read again when they come back.
+  Future<void> _openChat([Chat? chat]) async {
+    final services = widget.chatServices;
+    if (services == null) return;
+    final opened =
+        chat ??
+        ChatConversation(
+          repository: services.repository,
+          partner: services.partner,
+          now: services.now,
+        ).newChat(widget.language);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(chat: opened, services: services),
+      ),
+    );
+    await _loadChats();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final services = widget.chatServices;
     return SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -39,7 +104,7 @@ class HomeScreen extends StatelessWidget {
                       key: const ValueKey('home-check-a-phrase'),
                       icon: Icons.edit_outlined,
                       label: 'Check a phrase',
-                      onTap: onCheckAPhrase,
+                      onTap: widget.onCheckAPhrase,
                     ),
                     // Scrapbook and Goals take the other two slots once they
                     // are built (F1).
@@ -47,22 +112,134 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 const _Line(),
-                const SizedBox(height: AppSpacing.md),
-                const Text(
-                  'Chats',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Chats',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    if (services != null)
+                      TextButton(
+                        key: const ValueKey('home-new-chat'),
+                        onPressed: _openChat,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.cyan,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: const Text('+ New chat'),
+                      )
+                    else
+                      const SizedBox(height: 40),
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.md),
-                const Expanded(child: _EmptyChatList()),
+                const SizedBox(height: AppSpacing.xs),
+                Expanded(
+                  child: _chats.isEmpty
+                      ? const _EmptyChatList()
+                      : _ChatList(
+                          chats: _chats,
+                          now: (services?.now ?? DateTime.now)(),
+                          onOpen: _openChat,
+                        ),
+                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The chats, newest first, as the store hands them over.
+class _ChatList extends StatelessWidget {
+  const _ChatList({
+    required this.chats,
+    required this.now,
+    required this.onOpen,
+  });
+
+  final List<Chat> chats;
+  final DateTime now;
+  final void Function(Chat chat) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      key: const ValueKey('home-chat-list'),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      itemCount: chats.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+      itemBuilder: (context, index) {
+        final chat = chats[index];
+        final radius = BorderRadius.circular(14);
+        final title = chat.title.trim().isEmpty
+            ? untitledChatTitle
+            : chat.title;
+        return Material(
+          color: AppColors.surface,
+          borderRadius: radius,
+          child: InkWell(
+            key: ValueKey('home-chat-${chat.id}'),
+            borderRadius: radius,
+            onTap: () => onOpen(chat),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(
+                        dayMarkerLabel(chat.updatedAt, now: now),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (chat.lastTurn != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      chat.lastTurn!.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -156,7 +333,7 @@ class _BandItem extends StatelessWidget {
   }
 }
 
-/// What the chat area shows until there are chats (steps 3.2 to 3.4).
+/// What the chat area shows until there are chats.
 class _EmptyChatList extends StatelessWidget {
   const _EmptyChatList();
 

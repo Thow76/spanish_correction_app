@@ -28,6 +28,7 @@ import '../features/write/data/open_ai_whisper_transcription_service.dart';
 import '../shared/design/app_colors.dart';
 import 'app_config.dart';
 import 'app_theme.dart';
+import 'phone_chat_services.dart';
 
 const _keySkipLanguageSelection = 'skip_language_selection';
 const _keyLastSelectedLanguage = 'last_selected_language';
@@ -55,6 +56,10 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
   /// or removed.
   late final PracticeDatabase _practiceDatabase;
   late final PracticeCopies _practiceCopies;
+
+  /// The chat store, the partner and the phone's speech recognition
+  /// (build step 3.4).
+  late final ChatServices _chatServices;
   Language? _selectedLanguage;
   bool _isInitialising = true;
 
@@ -98,6 +103,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     _newItemsMarker = NewItemsMarker(
       repositoryController: _repositoryController,
     );
+    _chatServices = phoneChatServices(config);
 
     _init();
   }
@@ -202,6 +208,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
         newItemsMarker: _newItemsMarker,
         profileRepository: _profileRepository,
         practiceCopies: _practiceCopies,
+        chatServices: _chatServices,
         language: selectedLanguage,
         onChangeLanguage: () => setState(() => _selectedLanguage = null),
       ),

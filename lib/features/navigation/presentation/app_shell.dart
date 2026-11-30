@@ -9,6 +9,7 @@ import '../../corrections/application/correction_service.dart';
 import '../../conversation/presentation/partner_settings_screen.dart';
 import '../../corrections/application/submit_correction_use_case.dart';
 import '../../history/presentation/history_screen.dart';
+import '../../conversation/application/chat_services.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
 import '../../practice/application/practice_copies.dart';
@@ -32,6 +33,7 @@ class AppShell extends StatefulWidget {
     required this.newItemsMarker,
     required this.profileRepository,
     this.practiceCopies,
+    this.chatServices,
     required this.language,
     required this.onChangeLanguage,
     super.key,
@@ -53,6 +55,10 @@ class AppShell extends StatefulWidget {
   /// Where the games' copy of each saved point is written (step P.6). None
   /// means no copy is made.
   final PracticeCopies? practiceCopies;
+
+  /// What chats need: their store, the partner and the phone's speech
+  /// recognition (step 3.4). None means Home lists no chats.
+  final ChatServices? chatServices;
   final Language language;
   final VoidCallback onChangeLanguage;
 
@@ -144,7 +150,11 @@ class _AppShellState extends State<AppShell> {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final screens = [
       if (_hasHome)
-        HomeScreen(onCheckAPhrase: _openCheckAPhrase)
+        HomeScreen(
+          onCheckAPhrase: _openCheckAPhrase,
+          chatServices: widget.chatServices,
+          language: widget.language,
+        )
       else
         WriteScreen(
           submitCorrectionUseCase: submitCorrectionUseCase,
