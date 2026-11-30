@@ -298,9 +298,9 @@ Question questionFromJson(Object? raw) {
 }
 
 /// `stage`: optional; worked out from the game when absent. When given it
-/// must be 1–5 or "consolidation" and fit the game: 1 choose_correction, 2
+/// must be 1–6 or "consolidation" and fit the game: 1 choose_correction, 2
 /// fill_gap with options, 3 repair, 4 fill_gap without options, 5
-/// spot_error, consolidation order or match.
+/// spot_error, 6 translate, consolidation order or match.
 LadderStage _parseStage(
   Map<dynamic, dynamic> raw,
   GameType game,
@@ -315,7 +315,7 @@ LadderStage _parseStage(
   final stage = LadderStage.fromJson(rawStage);
   if (stage == null) {
     throw FormatException(
-      '"stage" must be 1 to 5 or "consolidation", got ${_show(rawStage)}',
+      '"stage" must be 1 to 6 or "consolidation", got ${_show(rawStage)}',
     );
   }
   if (stage != derived) {

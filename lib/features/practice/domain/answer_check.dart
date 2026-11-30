@@ -16,6 +16,8 @@
 ///   needs fixing, the corrected sentence; both steps must be right
 ///   ([checkSpotError]).
 /// - `match`: pairs are checked one at a time ([isMatchingPair]).
+/// - `translate`: the Spanish the learner types for the marked part of the
+///   English sentence, against the saved correction ([checkTranslation]).
 library;
 
 import 'question.dart';
@@ -87,6 +89,16 @@ bool checkSpotError(
   if (sentenceIsCorrect || typed == null) return false;
   return isAcceptedAnswer(typed, question.answers);
 }
+
+/// Translation (step P.10, decision G7): true if [typed] is the corrected
+/// Spanish for the marked part of the English sentence, as it was saved.
+///
+/// The same rule as every other game: trim, ignore case, ignore final
+/// punctuation, accents must match. Only the marked part is asked for and
+/// only the saved correction is right; another way of saying the same
+/// thing is not accepted, and no AI is asked.
+bool checkTranslation(Question question, String typed) =>
+    isAcceptedAnswer(typed, question.answers);
 
 /// Matching: true if [left] and [right] form one of the question's pairs.
 bool isMatchingPair(Question question, String left, String right) {

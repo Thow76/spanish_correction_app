@@ -4,9 +4,10 @@
 /// (`docs/games_port_source/ladder_locks.dart.txt`, its item B30). Logic
 /// only: the games screens (slice L) decide how a padlock looks.
 ///
-/// The six cards sit in two groups on the ladder: **Your mistakes** (Choose
-/// a correction, Fill the gap, Repair the sentence, Spot the error) and
-/// **Consolidation** (Sentence ordering, Matching).
+/// The cards sit in two groups on the ladder: **Your mistakes** (Choose
+/// a correction, Fill the gap, Repair the sentence, Spot the error, and
+/// Translation, which Corregir added in step P.10) and **Consolidation**
+/// (Sentence ordering, Matching).
 ///
 /// A question is locked while its `unlocks_after` question is still in the
 /// loaded list and has not been answered right this session (the drop-back
@@ -24,10 +25,10 @@
 /// - **open** otherwise.
 ///
 /// "Earlier" goes by ladder stage, not card position: Choose a correction 1,
-/// Fill the gap 2 (it also plays 4), Repair 3, Spot the error 5, Sentence
-/// ordering and Matching after 5. So Sentence ordering and Matching never
-/// lock each other, and a Fill the gap card holding only stage 4 questions
-/// does not lock an empty Repair card.
+/// Fill the gap 2 (it also plays 4), Repair 3, Spot the error 5, Translation
+/// 6, Sentence ordering and Matching after 6. So Sentence ordering and
+/// Matching never lock each other, and a Fill the gap card holding only
+/// stage 4 questions does not lock an empty Repair card.
 library;
 
 import 'question.dart';
@@ -40,6 +41,7 @@ enum HomeGroup {
     GameType.fillGap,
     GameType.repair,
     GameType.spotError,
+    GameType.translate,
   ]),
   consolidation(
     'Consolidation',
@@ -94,6 +96,7 @@ int cardFirstStage(GameType game) => switch (game) {
   GameType.fillGap => 2,
   GameType.repair => 3,
   GameType.spotError => 5,
+  GameType.translate => 6,
   GameType.order || GameType.match => consolidationRank,
 };
 

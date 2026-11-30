@@ -64,7 +64,22 @@ Map<String, dynamic> spotError({Map<String, dynamic> overrides = const {}}) => {
   ...overrides,
 };
 
-/// A sample list in the shape step P.7's AI call will return: all six games,
+/// The translation stage's question (step P.10): the English version with
+/// the part to translate marked.
+Map<String, dynamic> translate({Map<String, dynamic> overrides = const {}}) => {
+  'id': 'FB-0012-s6',
+  'item': 'FB-0012',
+  'phase': 2,
+  'game': 'translate',
+  'type': 'grammar',
+  'category': 'Prepositions',
+  'prompt': 'I am thinking **of changing** jobs.',
+  'answers': ['en cambiar'],
+  'explanation': 'pensar en + infinitive = to be thinking of doing something',
+  ...overrides,
+};
+
+/// A sample list in the shape step P.7's AI call will return: every game,
 /// every ladder stage, a drop-back pair, an order question with fixed ends
 /// and a match round with a rule bank id. Stands in for the games' bundled
 /// sample file.
@@ -121,6 +136,7 @@ List<Map<String, dynamic>> sampleQuestions() => [
       'answers': ['Depende del tiempo que haga.'],
     },
   ),
+  translate(overrides: {'id': 'FB-0007-s6', 'item': 'FB-0007', 'stage': 6}),
   {
     'id': 'FB-0009-sc1',
     'item': 'FB-0009',
@@ -665,7 +681,7 @@ void main() {
       ]);
     });
 
-    test('the sample covers all six games with no problems', () {
+    test('the sample covers every game with no problems', () {
       final result = parseQuestions(jsonEncode(sampleQuestions()));
       expect(result.problems, isEmpty, reason: result.problems.join('\n'));
       final counts = result.countByGame;
@@ -846,9 +862,11 @@ void main() {
       rejects(fillGap(overrides: {'stage': 2, 'options': null}), 'without');
       rejects(repair(overrides: {'stage': 'consolidation'}), 'order or match');
       rejects(match(overrides: {'stage': 5}), 'spot_error');
-      rejects(repair(overrides: {'stage': 6}), '1 to 5 or "consolidation"');
-      rejects(repair(overrides: {'stage': 'C'}), '1 to 5 or "consolidation"');
-      rejects(repair(overrides: {'stage': 2.5}), '1 to 5 or "consolidation"');
+      rejects(repair(overrides: {'stage': 6}), 'translate');
+      rejects(translate(overrides: {'stage': 5}), 'spot_error');
+      rejects(repair(overrides: {'stage': 7}), '1 to 6 or "consolidation"');
+      rejects(repair(overrides: {'stage': 'C'}), '1 to 6 or "consolidation"');
+      rejects(repair(overrides: {'stage': 2.5}), '1 to 6 or "consolidation"');
     });
 
     test('item, unlocks_after and fixed text must be strings', () {
@@ -1003,6 +1021,7 @@ void main() {
         LadderStage.three: 1,
         LadderStage.four: 1,
         LadderStage.five: 0,
+        LadderStage.six: 0,
         LadderStage.consolidation: 1,
       });
       expect(result.forStage(LadderStage.four).single.id, 'typed');

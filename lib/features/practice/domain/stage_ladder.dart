@@ -4,8 +4,14 @@
 /// Ported from `nextStage_` in the Spanish Games sheet script
 /// (`docs/games_port_source/test_review.gs.txt`), with the same rules and
 /// the same numbers. A mistake's place is kept as a rank:
-/// 0 = not on the ladder yet, 1 to 5 = the five stages, 6 = consolidation,
-/// 7 = retired (finished).
+/// 0 = not on the ladder yet, 1 to 6 = the six stages, 7 = consolidation,
+/// 8 = retired (finished).
+///
+/// The script had five stages. Stage 6, the translation stage, was added in
+/// Corregir straight after Spot the error (step P.10, decision G7), which
+/// moved consolidation and retired up by one. It follows the same rules as
+/// the stages before it. Nothing had been played when the ranks moved: a
+/// mistake copied from Saved starts at 0.
 ///
 /// Logic only: nothing here stores anything. The practice database (P.5)
 /// keeps each mistake's stage and locked stage, and the Guided rules (P.9)
@@ -22,15 +28,15 @@ const int notOnLadderRank = 0;
 const int firstStageRank = 1;
 
 /// The rank of the last numbered stage.
-const int lastStageRank = 5;
+const int lastStageRank = 6;
 
-/// The rank of consolidation, the rounds after stage 5.
-const int consolidationRank = 6;
+/// The rank of consolidation, the rounds after stage 6.
+const int consolidationRank = 7;
 
 /// The rank of a retired mistake: every step passed, nothing left to play.
-const int retiredRank = 7;
+const int retiredRank = 8;
 
-/// The ladder rank of a question's stage: 1 to 5, consolidation 6.
+/// The ladder rank of a question's stage: 1 to 6, consolidation 7.
 int stageRank(LadderStage stage) => stage.number ?? consolidationRank;
 
 /// Where one mistake stands on the ladder.
@@ -45,7 +51,7 @@ class LadderPosition {
   final int stage;
 
   /// The stage the mistake dropped back from and has to win back, as a
-  /// rank from 2 to 5, or [notOnLadderRank] (0) when nothing is locked.
+  /// rank from 2 to 6, or [notOnLadderRank] (0) when nothing is locked.
   final int lockedStage;
 
   /// Whether a stage is waiting to be won back.
@@ -69,12 +75,12 @@ class LadderPosition {
 
 /// Where a mistake goes after one answer to a question at stage [at].
 ///
-/// - **Right at stage N (1 to 5):** the mistake moves to stage N+1 (after
-///   stage 5, consolidation). It never moves back: a right answer at a
+/// - **Right at stage N (1 to 6):** the mistake moves to stage N+1 (after
+///   stage 6, consolidation). It never moves back: a right answer at a
 ///   stage below the mistake's own leaves it where it is. A lock at or
 ///   below N+1 is cleared, which covers "right at N−1 while stage N is
 ///   locked: back to stage N, lock cleared".
-/// - **Wrong at stage N (2 to 5):** the mistake drops to stage N−1 and
+/// - **Wrong at stage N (2 to 6):** the mistake drops to stage N−1 and
 ///   stage N is locked.
 /// - **Wrong at stage 1:** it stays at stage 1 with no lock, because there
 ///   is nothing below to drop back to.

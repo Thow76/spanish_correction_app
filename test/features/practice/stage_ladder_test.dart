@@ -14,21 +14,23 @@ const numbered = [
   LadderStage.three,
   LadderStage.four,
   LadderStage.five,
+  LadderStage.six,
 ];
 
 void main() {
   group('stageRank', () {
-    test('stages 1 to 5 are ranks 1 to 5 and consolidation is 6', () {
-      expect(numbered.map(stageRank), [1, 2, 3, 4, 5]);
+    test('stages 1 to 6 are ranks 1 to 6 and consolidation is 7', () {
+      expect(numbered.map(stageRank), [1, 2, 3, 4, 5, 6]);
       expect(stageRank(LadderStage.consolidation), consolidationRank);
-      expect(consolidationRank, 6);
-      expect(retiredRank, 7);
+      expect(lastStageRank, 6);
+      expect(consolidationRank, 7);
+      expect(retiredRank, 8);
     });
   });
 
   group('right at stage N', () {
-    test('moves to stage N+1, for every stage from 1 to 4', () {
-      for (final stage in numbered.take(4)) {
+    test('moves to stage N+1, for every stage from 1 to 5', () {
+      for (final stage in numbered.take(5)) {
         final n = stageRank(stage);
         expect(
           nextStage(at(n), at: stage, right: true),
@@ -38,9 +40,14 @@ void main() {
       }
     });
 
-    test('right at stage 5 moves to consolidation', () {
+    test('right at stage 5, Spot the error, moves to stage 6, the '
+        'translation stage (step P.10)', () {
+      expect(nextStage(at(5), at: LadderStage.five, right: true), at(6));
+    });
+
+    test('right at stage 6 moves to consolidation', () {
       expect(
-        nextStage(at(5), at: LadderStage.five, right: true),
+        nextStage(at(6), at: LadderStage.six, right: true),
         at(consolidationRank),
       );
     });
@@ -85,7 +92,7 @@ void main() {
   });
 
   group('wrong at stage N', () {
-    test('from 2 to 5: drops to stage N−1 with stage N locked', () {
+    test('from 2 to 6: drops to stage N−1 with stage N locked', () {
       for (final stage in numbered.skip(1)) {
         final n = stageRank(stage);
         expect(
