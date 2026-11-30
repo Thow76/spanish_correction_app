@@ -72,12 +72,13 @@ void main() {
   });
 
   group('the gaps', () {
-    test('are one list: 1, 2, 4, 7 and 14 days', () {
+    test('are one list: 1, 2, 4, 7, 14 and 14 days', () {
       expect(stageGaps, const [
         Duration(days: 1),
         Duration(days: 2),
         Duration(days: 4),
         Duration(days: 7),
+        Duration(days: 14),
         Duration(days: 14),
       ]);
     });
@@ -88,11 +89,13 @@ void main() {
       expect(gapAfterStage(3), const Duration(days: 4));
       expect(gapAfterStage(4), const Duration(days: 7));
       expect(gapAfterStage(5), const Duration(days: 14));
-      expect(finalRoundRank, 6);
+      // Stage 6 is the translation stage (step P.10).
+      expect(gapAfterStage(6), const Duration(days: 14));
+      expect(finalRoundRank, 7);
     });
 
     test('nothing follows the final round', () {
-      expect(gapAfterStage(6), isNull);
+      expect(gapAfterStage(7), isNull);
       expect(gapAfterStage(0), isNull);
     });
   });

@@ -96,6 +96,7 @@ void main() {
         GameType.fillGap,
         GameType.repair,
         GameType.spotError,
+        GameType.translate,
       ]);
       expect(HomeGroup.consolidation.games, [GameType.order, GameType.match]);
       expect(HomeGroup.yourMistakes.title, 'Your mistakes');

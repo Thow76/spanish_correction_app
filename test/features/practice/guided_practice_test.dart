@@ -10,6 +10,7 @@ import 'package:spanish_correction_app/features/practice/data/practice_database.
 import 'package:spanish_correction_app/features/practice/domain/guided_rules.dart';
 import 'package:spanish_correction_app/features/practice/domain/practice_subcategory.dart';
 import 'package:spanish_correction_app/features/practice/domain/question.dart';
+import 'package:spanish_correction_app/features/practice/domain/stage_ladder.dart';
 
 final refused = throwsA(isA<GuidedPracticeRefused>());
 
@@ -346,7 +347,7 @@ void main() {
         'another language is not suggested', () async {
       final ids = await addMistakes('prep', 6);
       await addMistake('later', ladderStage: 3);
-      await addMistake('done', ladderStage: 7);
+      await addMistake('done', ladderStage: retiredRank);
       await addMistake('other', language: 'portuguese');
       await handPicked(ids.take(5).toList());
 
@@ -474,13 +475,13 @@ void main() {
       }
     });
 
-    test('opens each next stage after its gap, 1, 2, 4, 7 then 14 days, '
-        'and the final round retires the mistakes', () async {
+    test('opens each next stage after its gap, 1, 2, 4, 7, 14 then 14 '
+        'days, and the final round retires the mistakes', () async {
       final ids = await addMistakes('prep', 5);
       final group = await handPicked(ids);
-      const gapDays = [1, 2, 4, 7, 14];
+      const gapDays = [1, 2, 4, 7, 14, 14];
 
-      for (var stage = 1; stage <= 5; stage++) {
+      for (var stage = 1; stage <= 6; stage++) {
         final passedAt = now;
         final result = await playRound(group.id);
         final opens = passedAt.add(Duration(days: gapDays[stage - 1]));
@@ -520,7 +521,7 @@ void main() {
       for (final id in ids) {
         final item = await mistake(id);
         expect(item.retired, isTrue);
-        expect(item.ladderStage, 7);
+        expect(item.ladderStage, retiredRank);
         expect(item.changedAt, now);
       }
       expect(await practice.openGroups(), isEmpty);
@@ -1047,7 +1048,7 @@ void main() {
       final later = await practice.recordFreeAnswer(
         itemId: 'loose',
         game: GameType.order,
-        stage: 6,
+        stage: consolidationRank,
         correct: true,
       );
 
@@ -1068,7 +1069,7 @@ void main() {
         attempts.where((a) => a.itemId == 'prep1').map((a) => a.stage).toSet(),
         {1},
       );
-      expect(later.stage, 6);
+      expect(later.stage, consolidationRank);
       expect(later.game, 'order');
 
       // The Guided retry is exactly where it was.

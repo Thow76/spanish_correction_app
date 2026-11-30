@@ -33,7 +33,8 @@
 ///   compares the result with the corrected window, and runs step P.1's
 ///   parser over the question. A question that fails is not returned.
 ///
-/// The translation question is not built here; it comes from step P.10.
+/// The translation question is not built here; it comes from step P.10
+/// (`translation_question.dart`).
 library;
 
 import 'dart:math';
@@ -440,7 +441,7 @@ class BuiltQuestions {
 /// Fill the gap, Spot the error and Sentence ordering, each only when the
 /// rules allow it and the check passes. Matching is built across several
 /// mistakes by [buildMatchRound]; the translation question comes from step
-/// P.10.
+/// P.10 (`buildTranslationQuestion` in `translation_question.dart`).
 ///
 /// [random] decides the order of the options of Choose a correction, so
 /// the right one is not always first. Pass a seeded one for a repeatable
@@ -693,6 +694,8 @@ String? builtQuestionProblem(Question question, SentenceChange change) {
       }
     case GameType.match:
       return 'a Matching round is checked by matchRoundProblem';
+    case GameType.translate:
+      return 'a translation question is checked by builtTranslationProblem';
   }
   return null;
 }

@@ -25,7 +25,9 @@
 ///
 /// Phase 1 prompts are the learner's own sentence with the problem words
 /// wrapped in `**…**`; the model parses those into [Question.promptRuns] and
-/// [Question.markedSpans]. Phase 2 prompts never contain `**`.
+/// [Question.markedSpans]. Phase 2 prompts never contain `**`, with one
+/// exception: a `translate` prompt (step P.10, decision G7) is the English
+/// version of the sentence with the part to translate wrapped in `**…**`.
 ///
 /// Left out of the port: `source` and `added`, which tied a question to its
 /// row and date on the sheet. In Corregir the practice item a question belongs
@@ -59,8 +61,9 @@ enum QuestionPhase {
   }
 }
 
-/// The six games, in ladder order (phase 1 first). [jsonValue] is the string
-/// used in the `game` field.
+/// The games, phase 1 first. [jsonValue] is the string used in the `game`
+/// field. The first six came across from the Spanish Games app; `translate`
+/// is the translation stage added in Corregir (step P.10, decision G7).
 enum GameType {
   chooseCorrection(
     'choose_correction',
@@ -71,7 +74,11 @@ enum GameType {
   fillGap('fill_gap', 'Fill the gap', QuestionPhase.recall),
   match('match', 'Matching', QuestionPhase.recall),
   order('order', 'Sentence ordering', QuestionPhase.recall),
-  spotError('spot_error', 'Spot the error', QuestionPhase.recall);
+  spotError('spot_error', 'Spot the error', QuestionPhase.recall),
+
+  /// The translation stage: the English version of the sentence with one
+  /// part marked; the learner types the corrected Spanish for that part.
+  translate('translate', 'Translation', QuestionPhase.recall);
 
   const GameType(this.jsonValue, this.label, this.phase);
 
@@ -87,7 +94,13 @@ enum GameType {
   /// True for the phase 1 games, whose prompts carry marked words.
   bool get isPhase1 => phase == QuestionPhase.noticeAndCorrect;
 
-  /// Returns the game for a JSON value, or `null` if it is not one of the six.
+  /// True for the games whose prompts carry `**…**` marks: the phase 1
+  /// games, which mark the problem words, and `translate`, which marks the
+  /// part of the English sentence to translate.
+  bool get marksPrompt => isPhase1 || this == translate;
+
+  /// Returns the game for a JSON value, or `null` if it is not one of the
+  /// games.
   static GameType? fromJson(String? value) {
     for (final game in GameType.values) {
       if (game.jsonValue == value) return game;
@@ -104,19 +117,21 @@ enum GameType {
 ///
 /// One ladder per mistake, recognise before produce:
 /// 1 `choose_correction`, 2 `fill_gap` with options, 3 `repair`,
-/// 4 `fill_gap` typed, 5 `spot_error`, then consolidation (`order`,
-/// `match`). In JSON `stage` is `1`–`5` or `"consolidation"`.
+/// 4 `fill_gap` typed, 5 `spot_error`, 6 `translate` (straight after Spot
+/// the error, decision G7), then consolidation (`order`, `match`). In JSON
+/// `stage` is `1`–`6` or `"consolidation"`.
 enum LadderStage {
   one(1, 'Stage 1'),
   two(2, 'Stage 2'),
   three(3, 'Stage 3'),
   four(4, 'Stage 4'),
   five(5, 'Stage 5'),
+  six(6, 'Stage 6'),
   consolidation(null, 'Consolidation');
 
   const LadderStage(this.number, this.label);
 
-  /// 1–5, or `null` for [consolidation].
+  /// 1–6, or `null` for [consolidation].
   final int? number;
 
   /// Plain-English name, e.g. "Stage 3" or "Consolidation".
@@ -128,7 +143,7 @@ enum LadderStage {
   /// The `stage` value for consolidation questions.
   static const String consolidationValue = 'consolidation';
 
-  /// Reads a `stage` value: a whole number 1–5 (also written as a string or
+  /// Reads a `stage` value: a whole number 1–6 (also written as a string or
   /// as `3.0`, as a spreadsheet or a model may give it) or `"consolidation"`
   /// (any case). Returns `null` for anything else.
   static LadderStage? fromJson(Object? value) {
@@ -156,6 +171,7 @@ enum LadderStage {
         GameType.fillGap => hasOptions ? two : four,
         GameType.repair => three,
         GameType.spotError => five,
+        GameType.translate => six,
         GameType.order || GameType.match => consolidation,
       };
 
@@ -167,6 +183,7 @@ enum LadderStage {
     three => 'repair',
     four => 'fill_gap without options',
     five => 'spot_error',
+    six => 'translate',
     consolidation => 'order or match',
   };
 }
@@ -351,25 +368,28 @@ class Question {
   /// - `match`: a short instruction, e.g. "Match the verb to its preposition".
   /// - `order`: the correct sentence (the game shuffles the words).
   /// - `spot_error`: the sentence as shown, correct or not.
+  /// - `translate`: the English version of the sentence, with the part to
+  ///   translate marked.
   ///
   /// For display use [promptRuns] or [promptText], which never show the
   /// asterisks.
   final String prompt;
 
   /// [prompt] split into plain and marked runs. Phase 2 prompts are one
-  /// plain run.
+  /// plain run, except a `translate` prompt, which has one marked run.
   final List<PromptRun> promptRuns;
 
   /// [prompt] without its marks: the sentence as the learner sees it.
   String get promptText => promptRuns.map((r) => r.text).join();
 
-  /// The marked words of a phase 1 prompt, in order. Empty in phase 2.
+  /// The marked words of a phase 1 or `translate` prompt, in order. Empty
+  /// for the other phase 2 games.
   List<String> get markedSpans => [
     for (final run in promptRuns)
       if (run.marked) run.text,
   ];
 
-  /// True when the prompt has marked words (phase 1).
+  /// True when the prompt has marked words (phase 1, and `translate`).
   bool get hasMarks => promptRuns.any((r) => r.marked);
 
   /// Accepted answers:
@@ -379,6 +399,8 @@ class Question {
   /// - `order`: the correct sentence, alternatives allowed.
   /// - `spot_error`: corrected sentence(s); the sentence itself if it was
   ///   already correct.
+  /// - `translate`: the corrected Spanish for the marked part, as it was
+  ///   saved. One answer only: no other wording is accepted (G7).
   ///
   /// Empty for `match`.
   final List<String> answers;
@@ -507,19 +529,23 @@ List<PromptRun> parsePromptMarks(String prompt) {
 /// problem, or `null` when the marks are as the format requires:
 /// - phase 1 (`choose_correction`, `repair`): every `**` closed, no empty
 ///   span, at least one marked span; exactly one for `choose_correction`.
-/// - phase 2: no `**` at all.
+/// - `translate`: every `**` closed, no empty span, exactly one marked
+///   span (the part of the English sentence to translate).
+/// - the other phase 2 games: no `**` at all.
 String? promptMarkProblem(String prompt, GameType game) {
   final parts = prompt.split(promptMark);
   final markCount = parts.length - 1;
-  if (!game.isPhase1) {
+  if (!game.marksPrompt) {
     return markCount == 0
         ? null
         : 'a ${game.jsonValue} "prompt" must not contain ** marks '
               '(nothing is marked in phase 2)';
   }
   if (markCount == 0) {
-    return 'a ${game.jsonValue} "prompt" must mark the problem words '
-        'with **…**';
+    return game == GameType.translate
+        ? 'a translate "prompt" must mark the part to translate with **…**'
+        : 'a ${game.jsonValue} "prompt" must mark the problem words '
+              'with **…**';
   }
   if (markCount.isOdd) {
     return '"prompt" has an unclosed ** mark';
@@ -530,8 +556,9 @@ String? promptMarkProblem(String prompt, GameType game) {
     }
   }
   final spans = markCount ~/ 2;
-  if (game == GameType.chooseCorrection && spans != 1) {
-    return 'a choose_correction "prompt" must mark exactly one span, '
+  if ((game == GameType.chooseCorrection || game == GameType.translate) &&
+      spans != 1) {
+    return 'a ${game.jsonValue} "prompt" must mark exactly one span, '
         'got $spans';
   }
   return null;

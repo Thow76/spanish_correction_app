@@ -30,18 +30,23 @@ const int firstMixedStageRank = 4;
 
 /// The wait after a group passes a stage, before its next stage opens (G6,
 /// point 4). The first entry is the wait after stage 1, the next after
-/// stage 2, and so on; the last is the wait after stage 5, before the final
-/// round. These are the only copies of the numbers: change them here.
+/// stage 2, and so on; the last is the wait after stage 6 (the translation
+/// stage, step P.10), before the final round. G6 gave five waits for five
+/// stages, ending "two weeks before the final round"; with the translation
+/// stage in between, the wait after stage 5 and the wait before the final
+/// round are both two weeks. These are the only copies of the numbers:
+/// change them here.
 const List<Duration> stageGaps = [
   Duration(days: 1),
   Duration(days: 2),
   Duration(days: 4),
   Duration(days: 7),
   Duration(days: 14),
+  Duration(days: 14),
 ];
 
 /// The rank of the final round: the consolidation round that follows
-/// stage 5. A group that passes it is finished and its mistakes are retired.
+/// stage 6. A group that passes it is finished and its mistakes are retired.
 const int finalRoundRank = consolidationRank;
 
 /// Whether a Guided group may be made with [size] mistakes.
@@ -66,7 +71,7 @@ List<int> suggestedSplit(int count) {
 /// start as one kind; stage 4 and everything after it start as mixed.
 bool startsAsOneKind(int stageRank) => stageRank < firstMixedStageRank;
 
-/// The wait after a group passes stage [passedStageRank] (1 to 5), or none
+/// The wait after a group passes stage [passedStageRank] (1 to 6), or none
 /// when nothing follows (after the final round).
 Duration? gapAfterStage(int passedStageRank) {
   final index = passedStageRank - firstStageRank;
