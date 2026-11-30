@@ -6,11 +6,23 @@ class AppConfig {
     required this.openAiCorrectionModel,
     required this.openAiWalkthroughModel,
     this.openAiPartnerModel = defaultPartnerModel,
+    this.openAiChatRecordedSpeechModel = defaultChatRecordedSpeechModel,
+    this.openAiChatLiveSpeechModel = defaultChatLiveSpeechModel,
   });
 
   /// The model the chat partner runs on unless the build command names
   /// another (decision E2). This is the one place to change it.
   static const defaultPartnerModel = 'gpt-6-luna';
+
+  /// The model that writes out a finished recording in a chat, used when
+  /// "Show my words as I speak" is off (decision B3a). This is the one
+  /// place to change it.
+  static const defaultChatRecordedSpeechModel = 'gpt-transcribe';
+
+  /// The model that writes out speech while the learner is still speaking
+  /// in a chat, used when "Show my words as I speak" is on (decision B3a).
+  /// This is the one place to change it.
+  static const defaultChatLiveSpeechModel = 'gpt-live-transcribe';
 
   factory AppConfig.fromEnvironment() {
     const openAiCorrectionModel = String.fromEnvironment(
@@ -33,6 +45,14 @@ class AppConfig {
       openAiPartnerModel: const String.fromEnvironment(
         'OPENAI_PARTNER_MODEL',
         defaultValue: defaultPartnerModel,
+      ),
+      openAiChatRecordedSpeechModel: const String.fromEnvironment(
+        'OPENAI_CHAT_RECORDED_SPEECH_MODEL',
+        defaultValue: defaultChatRecordedSpeechModel,
+      ),
+      openAiChatLiveSpeechModel: const String.fromEnvironment(
+        'OPENAI_CHAT_LIVE_SPEECH_MODEL',
+        defaultValue: defaultChatLiveSpeechModel,
       ),
     );
   }
@@ -61,6 +81,8 @@ class AppConfig {
       openAiCorrectionModel: fromBuild.openAiCorrectionModel,
       openAiWalkthroughModel: fromBuild.openAiWalkthroughModel,
       openAiPartnerModel: fromBuild.openAiPartnerModel,
+      openAiChatRecordedSpeechModel: fromBuild.openAiChatRecordedSpeechModel,
+      openAiChatLiveSpeechModel: fromBuild.openAiChatLiveSpeechModel,
     );
   }
 
@@ -99,4 +121,11 @@ class AppConfig {
   /// The model for the chat partner's replies, sign-off, titles and
   /// summaries (decision E2): GPT-6 Luna to start with.
   final String openAiPartnerModel;
+
+  /// The chat microphone's model for a finished recording (decision B3a).
+  final String openAiChatRecordedSpeechModel;
+
+  /// The chat microphone's model for words as the learner speaks
+  /// (decision B3a).
+  final String openAiChatLiveSpeechModel;
 }

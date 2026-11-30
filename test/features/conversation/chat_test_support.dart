@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:spanish_correction_app/core/enums/language.dart';
 import 'package:spanish_correction_app/features/conversation/application/chat_repository.dart';
 import 'package:spanish_correction_app/features/conversation/application/live_speech.dart';
+import 'package:spanish_correction_app/features/conversation/application/mic_recorder.dart';
+import 'package:spanish_correction_app/features/conversation/application/streamed_speech.dart';
 import 'package:spanish_correction_app/features/conversation/data/partner_client.dart';
 import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
 import 'package:spanish_correction_app/features/corrections/data/openai_chat_completions_client.dart';
@@ -123,11 +127,16 @@ class FakePartner {
   }
 }
 
-/// Pretend speech recognition. A test says what is heard with [hear] and
-/// ends the listening with [phoneStops].
+/// A pretend chat microphone. A test says what is heard with [hear] and
+/// ends the listening with [ends]. The learner's own stop ends it at once,
+/// unless [holdStop] is set, in which case the test ends it with [ends],
+/// as when the last words are still on their way.
 class FakeLiveSpeech implements LiveSpeech {
   /// False makes [start] fail, as when the microphone is not allowed.
   bool available = true;
+
+  /// True keeps the listening open after the learner's stop until [ends].
+  bool holdStop = false;
 
   bool listening = false;
   Language? language;
@@ -135,13 +144,13 @@ class FakeLiveSpeech implements LiveSpeech {
   int stops = 0;
 
   void Function(String words)? _onWords;
-  void Function()? _onStopped;
+  void Function(String? problem)? _onStopped;
 
   @override
   Future<bool> start({
     required Language language,
     required void Function(String words) onWords,
-    required void Function() onStopped,
+    required void Function(String? problem) onStopped,
   }) async {
     if (!available) return false;
     starts++;
@@ -156,16 +165,120 @@ class FakeLiveSpeech implements LiveSpeech {
   Future<void> stop() async {
     if (!listening) return;
     stops++;
-    listening = false;
-    _onStopped?.call();
+    if (holdStop) return;
+    ends();
   }
 
-  /// Everything heard since listening started.
+  /// Everything heard since listening started. Can be called at any time,
+  /// even after the end, as a late message from the service would be.
   void hear(String words) => _onWords?.call(words);
 
-  /// The phone ends the listening by itself, after a silence.
-  void phoneStops() {
+  /// The listening is over, with [problem] as the line for the learner
+  /// when something went wrong.
+  void ends({String? problem}) {
     listening = false;
-    _onStopped?.call();
+    _onStopped?.call(problem);
   }
+
+  /// The listening ends by itself.
+  void phoneStops() => ends();
+}
+
+/// A pretend microphone. A test feeds it sound with [feed].
+class FakeMicRecorder implements MicRecorder {
+  FakeMicRecorder({this.allowed = true});
+
+  /// False is the learner not having allowed the microphone.
+  bool allowed;
+
+  /// Set to make starting fail.
+  bool startFails = false;
+
+  String? filePath;
+  bool recording = false;
+  bool disposed = false;
+  int stops = 0;
+  StreamController<Uint8List>? _sound;
+
+  @override
+  Future<bool> hasPermission() async => allowed;
+
+  @override
+  Future<void> startToFile(String path) async {
+    if (startFails) throw StateError('The microphone is busy.');
+    filePath = path;
+    recording = true;
+  }
+
+  @override
+  Future<Stream<Uint8List>> startStream() async {
+    if (startFails) throw StateError('The microphone is busy.');
+    recording = true;
+    return (_sound = StreamController<Uint8List>()).stream;
+  }
+
+  /// A piece of captured sound.
+  void feed(List<int> bytes) => _sound?.add(Uint8List.fromList(bytes));
+
+  @override
+  Future<String?> stop() async {
+    stops++;
+    recording = false;
+    await _sound?.close();
+    return filePath;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
+}
+
+/// A pretend connection to the live speech service. A test sends messages
+/// from the service with [serviceSends] and breaks it with [drop].
+class FakeLiveChannel implements LiveSpeechChannel {
+  final _messages = StreamController<String>();
+
+  /// Everything the app sent, decoded.
+  final List<Map<String, Object?>> sent = [];
+  bool closed = false;
+
+  @override
+  Stream<String> get messages => _messages.stream;
+
+  @override
+  void send(String message) =>
+      sent.add(jsonDecode(message) as Map<String, Object?>);
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    if (!_messages.isClosed) await _messages.close();
+  }
+
+  /// The kinds of message the app sent, in order.
+  List<String> get sentTypes => [for (final m in sent) m['type']! as String];
+
+  void serviceSends(Map<String, Object?> message) =>
+      _messages.add(jsonEncode(message));
+
+  /// A piece of text for the stretch [item].
+  void piece(String text, {String item = 'a'}) => serviceSends({
+    'type': 'conversation.item.input_audio_transcription.delta',
+    'item_id': item,
+    'delta': text,
+  });
+
+  /// The finished text of the stretch [item].
+  void finished(String text, {String item = 'a'}) => serviceSends({
+    'type': 'conversation.item.input_audio_transcription.completed',
+    'item_id': item,
+    'transcript': text,
+  });
+
+  /// The connection drops.
+  void drop() => _messages.addError(StateError('Connection lost.'));
+
+  /// The service closes the connection.
+  void serviceCloses() => _messages.close();
 }
