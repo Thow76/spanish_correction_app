@@ -53,7 +53,7 @@ void main() {
       expect(prompt, contains('Spanish'));
       expect(prompt, contains('television'));
       expect(prompt, contains('other people talking'));
-      expect(prompt, contains('including English'));
+      expect(prompt, contains('in any language'));
       expect(prompt, contains('write nothing'));
     });
 
@@ -62,7 +62,16 @@ void main() {
       final prompt = chatSpeechPrompt(Language.spanish);
       expect(prompt, contains('exactly as spoken, mistakes included'));
       expect(prompt, contains('do not correct'));
-      expect(prompt, contains('do not translate'));
+      expect(prompt, contains('translate'));
+    });
+
+    test('an English word said on purpose stays in English, and no word '
+        'is to be turned into a third language', () {
+      final prompt = chatSpeechPrompt(Language.spanish);
+      expect(prompt, contains('write it in English, exactly as said'));
+      expect(prompt, contains('never write a word in any other language'));
+      // English is no longer named among the things to leave out.
+      expect(prompt, isNot(contains('including English')));
     });
   });
 
