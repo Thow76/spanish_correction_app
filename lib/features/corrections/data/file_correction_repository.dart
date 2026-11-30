@@ -12,13 +12,23 @@ import '../application/correction_repository.dart';
 import '../domain/error_category.dart';
 
 class FileCorrectionRepository implements CorrectionRepository {
-  FileCorrectionRepository({File? file}) : _file = file;
+  /// [chatIdsOnHome] gives the ids of the chats that are still on Home. A
+  /// History card that belongs to one of them is never removed to make
+  /// room (decision D1). Left out, no card is protected in this way.
+  FileCorrectionRepository({
+    File? file,
+    Future<Set<String>> Function()? chatIdsOnHome,
+  }) : _file = file,
+       _chatIdsOnHome = chatIdsOnHome;
 
   static const _fileName = 'correction_store.json';
   static const _oldFileName = 'spanish_correction_store.json';
-  static const _recentLimit = 20;
+
+  /// How many cards History keeps (decision D1).
+  static const historyLimit = 20;
 
   final File? _file;
+  final Future<Set<String>> Function()? _chatIdsOnHome;
 
   @override
   Future<List<CorrectionSubmission>> getRecentSubmissions({
@@ -29,18 +39,96 @@ class FileCorrectionRepository implements CorrectionRepository {
     final filtered = language == null
         ? all
         : all.where((s) => s.language == language).toList();
-    return List.unmodifiable(filtered.take(_recentLimit).toList());
+    return List.unmodifiable(filtered);
   }
 
+  /// Adds a card to History, newest first, replacing any card with the
+  /// same id.
+  ///
+  /// History keeps [historyLimit] cards (decision D1, build step 4.4). When
+  /// the new card would make one more, a card is removed:
+  ///
+  /// - the oldest card with at least one saved point, since saving shows
+  ///   the learner has gone through it;
+  /// - otherwise the oldest card.
+  ///
+  /// The card of a chat still on Home is never removed, because new
+  /// sittings are still being added to it, and neither is the card being
+  /// added. Saved is not touched: a saved point is its own full copy.
   @override
   Future<void> addSubmission(CorrectionSubmission submission) async {
     final state = await _readState();
     final nextSubmissions = [
       submission,
       ...state.recentSubmissions.where((item) => item.id != submission.id),
-    ].take(_recentLimit).toList();
+    ];
+
+    if (nextSubmissions.length > historyLimit) {
+      final chatIds = await _readChatIdsOnHome();
+      bool mayGo(CorrectionSubmission card) =>
+          card.id != submission.id &&
+          (card.chatId == null || !chatIds.contains(card.chatId));
+
+      while (nextSubmissions.length > historyLimit) {
+        // The list is newest first, so the last match is the oldest.
+        var index = nextSubmissions.lastIndexWhere(
+          (card) => mayGo(card) && _hasSavedPoint(card, state.savedCorrections),
+        );
+        if (index < 0) {
+          index = nextSubmissions.lastIndexWhere(mayGo);
+        }
+        if (index < 0) {
+          // Every card left belongs to a chat still on Home. With five
+          // chats at most this cannot happen at 20 cards; if it ever did,
+          // History is left one over rather than losing a chat's card.
+          break;
+        }
+        nextSubmissions.removeAt(index);
+      }
+    }
 
     await _writeState(state.copyWith(recentSubmissions: nextSubmissions));
+  }
+
+  /// The chats still on Home. If they cannot be read, every chat's card is
+  /// treated as still on Home, so none is removed by mistake.
+  Future<_ChatIds> _readChatIdsOnHome() async {
+    final read = _chatIdsOnHome;
+    if (read == null) {
+      return const _ChatIds({});
+    }
+    try {
+      return _ChatIds(await read());
+    } catch (error) {
+      debugPrint('Could not read the chats on Home: $error');
+      return const _ChatIds(null);
+    }
+  }
+
+  /// Whether at least one point of [card] is in Saved.
+  ///
+  /// A saved point keeps no link back to its History card (decision D1),
+  /// so the two are matched by what they hold: the same language, the same
+  /// checked text, and a point on the card with the same words as written
+  /// and as suggested.
+  static bool _hasSavedPoint(
+    CorrectionSubmission card,
+    List<SavedCorrection> saved,
+  ) {
+    final text = card.response.originalText.trim();
+    for (final point in saved) {
+      if (point.language != card.language ||
+          point.originalSentence.trim() != text) {
+        continue;
+      }
+      for (final item in card.response.corrections) {
+        if (item.originalPhrase == point.originalPhrase &&
+            item.correctedPhrase == point.correctedPhrase) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   @override
@@ -217,6 +305,16 @@ class FileCorrectionRepository implements CorrectionRepository {
 
     return newFile;
   }
+}
+
+/// The ids of the chats still on Home, or "not known" when they could not
+/// be read, in which case every chat's card counts as still on Home.
+class _ChatIds {
+  const _ChatIds(this._ids);
+
+  final Set<String>? _ids;
+
+  bool contains(String? chatId) => _ids == null || _ids.contains(chatId);
 }
 
 class _CorrectionStoreState {
