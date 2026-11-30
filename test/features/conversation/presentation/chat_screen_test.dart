@@ -1,0 +1,410 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:spanish_correction_app/core/enums/language.dart';
+import 'package:spanish_correction_app/features/conversation/application/chat_services.dart';
+import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
+import 'package:spanish_correction_app/features/conversation/presentation/chat_screen.dart';
+
+import '../chat_test_support.dart';
+
+// Build step 3.4: the chat view. A pretend partner and pretend speech
+// recognition stand in for the real ones; no AI is called.
+void main() {
+  late InMemoryChatRepository repository;
+  late FakePartner partner;
+  late FakeLiveSpeech speech;
+  late DateTime now;
+
+  setUp(() {
+    repository = InMemoryChatRepository();
+    partner = FakePartner();
+    speech = FakeLiveSpeech();
+    now = DateTime(2026, 11, 30, 9);
+  });
+
+  ChatServices services() => ChatServices(
+    repository: repository,
+    partner: partner.client,
+    speech: speech,
+    now: () => now,
+  );
+
+  Chat emptyChat() =>
+      Chat.startedByLearner(id: 'chat-1', language: Language.spanish, now: now);
+
+  /// A chat begun yesterday evening and carried on this morning.
+  Chat twoDayChat() => Chat(
+    id: 'chat-1',
+    language: Language.spanish,
+    title: 'El pan casero',
+    createdAt: DateTime(2026, 11, 29, 20),
+    turns: [
+      ChatTurn.learner(
+        text: 'Hoy hice pan.',
+        sentAt: DateTime(2026, 11, 29, 20),
+      ),
+      ChatTurn.partner(
+        text: '¡Qué rico! ¿De qué tipo?',
+        sentAt: DateTime(2026, 11, 29, 20, 1),
+      ),
+      ChatTurn.learner(
+        text: 'Pan integral.',
+        sentAt: DateTime(2026, 11, 30, 8, 30),
+      ),
+      ChatTurn.partner(
+        text: 'Suena muy bien.',
+        sentAt: DateTime(2026, 11, 30, 8, 31),
+      ),
+    ],
+  );
+
+  Future<void> pumpChat(WidgetTester tester, Chat chat) async {
+    // A phone-sized screen.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        ChatScreen(chat: chat, services: services()),
+                  ),
+                ),
+                child: const Text('The list'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('The list'));
+    await tester.pumpAndSettle();
+  }
+
+  final field = find.byKey(const ValueKey('chat-message-field'));
+  final send = find.byKey(const ValueKey('chat-send'));
+  final mic = find.byKey(const ValueKey('chat-mic'));
+
+  Future<void> typeAndSend(WidgetTester tester, String text) async {
+    await tester.enterText(field, text);
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the partner\'s messages sit on the left and the learner\'s '
+      'on the right', (tester) async {
+    await pumpChat(tester, twoDayChat());
+
+    final screenMiddle = tester.getSize(find.byType(ChatScreen)).width / 2;
+    final mine = tester.getCenter(find.text('Hoy hice pan.'));
+    final theirs = tester.getCenter(find.text('¡Qué rico! ¿De qué tipo?'));
+    expect(mine.dx, greaterThan(screenMiddle));
+    expect(theirs.dx, lessThan(screenMiddle));
+    expect(find.text('El pan casero'), findsOneWidget);
+  });
+
+  testWidgets('a day marker sits between two days\' messages, and nowhere '
+      'else', (tester) async {
+    await pumpChat(tester, twoDayChat());
+
+    // Yesterday's messages come first and need no marker; today's get one.
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Yesterday'), findsNothing);
+    final marker = tester.getCenter(find.text('Today')).dy;
+    expect(
+      tester.getCenter(find.text('¡Qué rico! ¿De qué tipo?')).dy,
+      lessThan(marker),
+    );
+    expect(
+      tester.getCenter(find.text('Pan integral.')).dy,
+      greaterThan(marker),
+    );
+  });
+
+  testWidgets('a chat picked up the next day carries on under a marker, '
+      'with no new greeting', (tester) async {
+    final yesterday = Chat(
+      id: 'chat-1',
+      language: Language.spanish,
+      title: 'El pan casero',
+      createdAt: DateTime(2026, 11, 29, 20),
+      turns: [
+        ChatTurn.learner(
+          text: 'Hoy hice pan.',
+          sentAt: DateTime(2026, 11, 29, 20),
+        ),
+        ChatTurn.partner(
+          text: '¡Qué rico!',
+          sentAt: DateTime(2026, 11, 29, 20, 1),
+        ),
+      ],
+    );
+    await pumpChat(tester, yesterday);
+    expect(find.text('Today'), findsNothing);
+
+    await typeAndSend(tester, 'Hoy hice más.');
+
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Respuesta 1'), findsOneWidget);
+    // The partner was sent the whole chat and nothing else.
+    expect(partner.replyCalls.single.map((m) => m.content), [
+      'Hoy hice pan.',
+      '¡Qué rico!',
+      'Hoy hice más.',
+    ]);
+  });
+
+  testWidgets('the back link returns to the list', (tester) async {
+    await pumpChat(tester, twoDayChat());
+    expect(find.text('Chats'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('chat-back')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ChatScreen), findsNothing);
+    expect(find.text('The list'), findsOneWidget);
+  });
+
+  testWidgets('the message field grows to five lines and has no limit on '
+      'a single message', (tester) async {
+    await pumpChat(tester, emptyChat());
+
+    final widget = tester.widget<TextField>(field);
+    expect(widget.minLines, 1);
+    expect(widget.maxLines, 5);
+    expect(widget.maxLength, isNull);
+
+    final oneLine = tester.getSize(field).height;
+    await tester.enterText(field, 'uno\ndos\ntres');
+    await tester.pump();
+    final threeLines = tester.getSize(field).height;
+    expect(threeLines, greaterThan(oneLine));
+
+    await tester.enterText(field, 'uno\ndos\ntres\ncuatro\ncinco');
+    await tester.pump();
+    final fiveLines = tester.getSize(field).height;
+    expect(fiveLines, greaterThan(threeLines));
+
+    // Past five lines it stops growing and scrolls inside itself.
+    final long = List.filled(40, 'una línea más').join('\n');
+    await tester.enterText(field, long);
+    await tester.pump();
+    expect(tester.getSize(field).height, fiveLines);
+    expect(tester.widget<TextField>(field).controller!.text, long);
+  });
+
+  testWidgets('there is no "New question" control', (tester) async {
+    await pumpChat(tester, twoDayChat());
+
+    expect(find.textContaining('New question'), findsNothing);
+    expect(find.textContaining('question'), findsNothing);
+  });
+
+  testWidgets('an empty chat waits for the learner, and Send does nothing '
+      'until something is written', (tester) async {
+    await pumpChat(tester, emptyChat());
+
+    expect(find.text('Nuevo chat'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-empty-hint')), findsOneWidget);
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+
+    await tester.enterText(field, '   ');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+
+    await tester.enterText(field, 'Hola');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+  });
+
+  testWidgets('leaving an empty chat without writing stores nothing', (
+    tester,
+  ) async {
+    await pumpChat(tester, emptyChat());
+
+    await tester.tap(find.byKey(const ValueKey('chat-back')));
+    await tester.pumpAndSettle();
+
+    expect(repository.chats, isEmpty);
+    expect(partner.replyCalls, isEmpty);
+  });
+
+  testWidgets('a typed message is sent, the partner replies, and the chat '
+      'gets its title', (tester) async {
+    partner = FakePartner(replies: ['¡Qué rico! ¿De qué tipo?']);
+    await pumpChat(tester, emptyChat());
+
+    await typeAndSend(tester, 'Hoy hice pan.');
+
+    expect(find.text('Hoy hice pan.'), findsOneWidget);
+    expect(find.text('¡Qué rico! ¿De qué tipo?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-empty-hint')), findsNothing);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    // The title the partner wrote from the first exchange.
+    expect(find.text('El pan casero'), findsOneWidget);
+    expect(find.text('Nuevo chat'), findsNothing);
+
+    final stored = repository.chats.single;
+    expect(stored.title, 'El pan casero');
+    expect(stored.turns, hasLength(2));
+    expect(stored.turns.first.isSpoken, isFalse);
+  });
+
+  testWidgets('spoken words appear in the field as they are said, can be '
+      'changed, and are sent as spoken', (tester) async {
+    await pumpChat(tester, emptyChat());
+
+    await tester.tap(mic);
+    await tester.pump();
+    expect(speech.listening, isTrue);
+    expect(speech.language, Language.spanish);
+    // The microphone shows that it is listening.
+    expect(tester.widget<IconButton>(mic).tooltip, 'Stop listening');
+
+    speech.hear('hoy');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, 'hoy');
+    speech.hear('hoy hice pam');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, 'hoy hice pam');
+    // Nothing is sent while the learner is still speaking.
+    expect(repository.chats, isEmpty);
+
+    // Tap the microphone again to stop, then fix the misheard word.
+    await tester.tap(mic);
+    await tester.pump();
+    expect(speech.listening, isFalse);
+    expect(tester.widget<IconButton>(mic).tooltip, 'Speak');
+    expect(tester.widget<TextField>(field).readOnly, isFalse);
+    await typeAndSend(tester, 'Hoy hice pan.');
+
+    final sent = repository.chats.single.turns.first;
+    expect(sent.text, 'Hoy hice pan.');
+    expect(sent.isSpoken, isTrue);
+  });
+
+  testWidgets('speaking adds to what was already written', (tester) async {
+    await pumpChat(tester, emptyChat());
+    await tester.enterText(field, 'Ayer');
+    await tester.pump();
+
+    await tester.tap(mic);
+    await tester.pump();
+    speech.hear('fui al mercado');
+    await tester.pump();
+
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'Ayer fui al mercado',
+    );
+  });
+
+  testWidgets('when the phone stops listening by itself the words stay in '
+      'the field, and words that arrive after sending are ignored', (
+    tester,
+  ) async {
+    await pumpChat(tester, emptyChat());
+    await tester.tap(mic);
+    await tester.pump();
+    speech.hear('hola');
+    speech.phoneStops();
+    await tester.pump();
+
+    expect(tester.widget<IconButton>(mic).tooltip, 'Speak');
+    expect(tester.widget<TextField>(field).controller!.text, 'hola');
+
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    speech.hear('hola otra vez');
+    await tester.pump();
+
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(repository.chats.single.turns.first.text, 'hola');
+  });
+
+  testWidgets('a message typed after spoken words were cleared is sent as '
+      'typed', (tester) async {
+    await pumpChat(tester, emptyChat());
+    await tester.tap(mic);
+    await tester.pump();
+    speech.hear('no era esto');
+    await tester.pump();
+    await tester.tap(mic);
+    await tester.pump();
+
+    await tester.enterText(field, '');
+    await tester.pump();
+    await typeAndSend(tester, 'Escrito a mano.');
+
+    expect(repository.chats.single.turns.first.isSpoken, isFalse);
+  });
+
+  testWidgets('when speech cannot be used the learner is told, and can '
+      'still type', (tester) async {
+    speech.available = false;
+    await pumpChat(tester, emptyChat());
+
+    await tester.tap(mic);
+    await tester.pump();
+
+    expect(find.textContaining('Speech is not available'), findsOneWidget);
+    expect(tester.widget<TextField>(field).readOnly, isFalse);
+  });
+
+  testWidgets('when no reply comes through, the message is kept and Try '
+      'again fetches the reply', (tester) async {
+    partner.replyFails = true;
+    await pumpChat(tester, emptyChat());
+
+    await typeAndSend(tester, 'Hoy hice pan.');
+
+    expect(find.text('Hoy hice pan.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-no-reply')), findsOneWidget);
+    expect(repository.chats.single.turns, hasLength(1));
+
+    partner.replyFails = false;
+    await tester.tap(find.byKey(const ValueKey('chat-try-again')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('chat-no-reply')), findsNothing);
+    expect(find.text('Respuesta 1'), findsOneWidget);
+    expect(repository.chats.single.turns, hasLength(2));
+  });
+
+  testWidgets('a chat reopened with its last message unanswered offers Try '
+      'again', (tester) async {
+    final unanswered = Chat(
+      id: 'chat-1',
+      language: Language.spanish,
+      createdAt: DateTime(2026, 11, 30, 8),
+      turns: [
+        ChatTurn.learner(
+          text: 'Hoy hice pan.',
+          sentAt: DateTime(2026, 11, 30, 8),
+        ),
+      ],
+    );
+    await pumpChat(tester, unanswered);
+
+    expect(find.byKey(const ValueKey('chat-try-again')), findsOneWidget);
+  });
+
+  testWidgets('a message that cannot be stored is put back in the field', (
+    tester,
+  ) async {
+    repository.failNextSave = true;
+    await pumpChat(tester, emptyChat());
+
+    await typeAndSend(tester, 'Hoy hice pan.');
+
+    expect(tester.widget<TextField>(field).controller!.text, 'Hoy hice pan.');
+    expect(repository.chats, isEmpty);
+    expect(partner.replyCalls, isEmpty);
+  });
+}
