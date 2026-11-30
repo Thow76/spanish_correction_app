@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/enums/language.dart';
 import '../core/services/walkthrough_service.dart';
+import '../features/conversation/data/file_chat_repository.dart';
 import '../features/corrections/application/correction_repository_controller.dart';
 import '../features/corrections/application/correction_service.dart';
 import '../features/corrections/application/submit_correction_use_case.dart';
@@ -84,7 +85,13 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     _practiceDatabase = PracticeDatabase.onPhone();
     _practiceCopies = DatabasePracticeCopies(_practiceDatabase);
     _repositoryController = CorrectionRepositoryController(
-      FileCorrectionRepository(),
+      FileCorrectionRepository(
+        // History never removes the card of a chat still on Home (decision
+        // D1, build step 4.4).
+        chatIdsOnHome: () async => {
+          for (final chat in await FileChatRepository().getChats()) chat.id,
+        },
+      ),
       practiceCopies: _practiceCopies,
     );
     _profileRepository = FileProfileRepository();
