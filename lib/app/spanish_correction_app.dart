@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/enums/language.dart';
 import '../core/services/walkthrough_service.dart';
+import '../features/conversation/application/greeting_notifications.dart';
 import '../features/conversation/data/file_chat_repository.dart';
+import '../features/conversation/data/local_greeting_notifier.dart';
 import '../features/corrections/application/correction_repository_controller.dart';
 import '../features/corrections/application/correction_service.dart';
 import '../features/corrections/application/submit_correction_use_case.dart';
@@ -34,10 +36,18 @@ const _keySkipLanguageSelection = 'skip_language_selection';
 const _keyLastSelectedLanguage = 'last_selected_language';
 
 class SpanishCorrectionApp extends StatefulWidget {
-  const SpanishCorrectionApp({this.config, super.key});
+  const SpanishCorrectionApp({
+    this.config,
+    this.greetingNotifications,
+    super.key,
+  });
 
   /// The key and model names. Null reads them from the build settings only.
   final AppConfig? config;
+
+  /// The phone's greeting notifications (build step 5.2). Null uses the
+  /// phone's own; tests pass a pretend one.
+  final GreetingNotifications? greetingNotifications;
 
   @override
   State<SpanishCorrectionApp> createState() => _SpanishCorrectionAppState();
@@ -60,6 +70,10 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
   /// The chat store, the partner and the phone's speech recognition
   /// (build step 3.4).
   late final ChatServices _chatServices;
+
+  /// Keeps the phone's greeting notifications in step with the partner
+  /// settings (build step 5.2).
+  late final GreetingNotifications _greetingNotifications;
   Language? _selectedLanguage;
   bool _isInitialising = true;
 
@@ -104,6 +118,9 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
       repositoryController: _repositoryController,
     );
     _chatServices = phoneChatServices(config);
+    _greetingNotifications =
+        widget.greetingNotifications ??
+        GreetingNotifications(notifier: LocalGreetingNotifier());
 
     _init();
   }
@@ -131,6 +148,10 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     if (mounted) {
       setState(() => _isInitialising = false);
     }
+    // Each time the app starts, the greeting notifications are set up again
+    // from the settings (build step 5.2). Not waited for: it must never
+    // hold the app up.
+    _greetingNotifications.refresh();
   }
 
   Future<void> _onLanguageSelected(Language lang) async {
@@ -209,6 +230,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
         profileRepository: _profileRepository,
         practiceCopies: _practiceCopies,
         chatServices: _chatServices,
+        greetingNotifications: _greetingNotifications,
         language: selectedLanguage,
         onChangeLanguage: () => setState(() => _selectedLanguage = null),
       ),
