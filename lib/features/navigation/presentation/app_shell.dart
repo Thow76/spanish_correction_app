@@ -10,6 +10,7 @@ import '../../conversation/presentation/partner_settings_screen.dart';
 import '../../corrections/application/submit_correction_use_case.dart';
 import '../../history/presentation/history_screen.dart';
 import '../../conversation/application/chat_services.dart';
+import '../../conversation/application/greeting_notifications.dart';
 import '../../conversation/data/chat_microphone_settings_store.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
@@ -35,6 +36,7 @@ class AppShell extends StatefulWidget {
     required this.profileRepository,
     this.practiceCopies,
     this.chatServices,
+    this.greetingNotifications,
     required this.language,
     required this.onChangeLanguage,
     super.key,
@@ -60,6 +62,10 @@ class AppShell extends StatefulWidget {
   /// What chats need: their store, the partner and the phone's speech
   /// recognition (step 3.4). None means Home lists no chats.
   final ChatServices? chatServices;
+
+  /// Sets the phone's greeting notifications when the partner settings
+  /// change (step 5.2). None means no notifications are set.
+  final GreetingNotifications? greetingNotifications;
   final Language language;
   final VoidCallback onChangeLanguage;
 
@@ -354,7 +360,9 @@ class _AppShellState extends State<AppShell> {
                         Navigator.of(context).pop();
                         Navigator.of(this.context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => const PartnerSettingsScreen(),
+                            builder: (_) => PartnerSettingsScreen(
+                              notifications: widget.greetingNotifications,
+                            ),
                           ),
                         );
                       },

@@ -4,11 +4,13 @@ import 'dart:typed_data';
 
 import 'package:spanish_correction_app/core/enums/language.dart';
 import 'package:spanish_correction_app/features/conversation/application/chat_repository.dart';
+import 'package:spanish_correction_app/features/conversation/application/greeting_notifications.dart';
 import 'package:spanish_correction_app/features/conversation/application/live_speech.dart';
 import 'package:spanish_correction_app/features/conversation/application/mic_recorder.dart';
 import 'package:spanish_correction_app/features/conversation/application/streamed_speech.dart';
 import 'package:spanish_correction_app/features/conversation/data/partner_client.dart';
 import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
+import 'package:spanish_correction_app/features/conversation/domain/greeting_plan.dart';
 import 'package:spanish_correction_app/features/corrections/data/openai_chat_completions_client.dart';
 
 /// A chat store held in memory, with the same rules as the one on the
@@ -281,4 +283,51 @@ class FakeLiveChannel implements LiveSpeechChannel {
 
   /// The service closes the connection.
   void serviceCloses() => _messages.close();
+}
+
+/// A pretend phone for the greeting notifications (build step 5.2): it
+/// keeps what is waiting to be shown and counts how often permission was
+/// asked.
+class PretendGreetingNotifier implements GreetingNotifier {
+  /// The notifications waiting to be shown, by their number.
+  final Map<int, PlannedGreeting> waiting = {};
+
+  /// What the learner answers, and what the phone's settings say.
+  bool allowed = true;
+
+  /// Makes every call fail, as a phone without the notifications part would.
+  bool broken = false;
+
+  int timesAsked = 0;
+
+  void _check() {
+    if (broken) {
+      throw StateError('No notifications on this phone');
+    }
+  }
+
+  @override
+  Future<bool> askPermission() async {
+    _check();
+    timesAsked++;
+    return allowed;
+  }
+
+  @override
+  Future<bool> isAllowed() async {
+    _check();
+    return allowed;
+  }
+
+  @override
+  Future<void> schedule(PlannedGreeting greeting) async {
+    _check();
+    waiting[greeting.id] = greeting;
+  }
+
+  @override
+  Future<void> cancel(int id) async {
+    _check();
+    waiting.remove(id);
+  }
 }

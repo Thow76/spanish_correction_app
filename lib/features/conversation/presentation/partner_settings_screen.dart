@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/design/app_colors.dart';
 import '../../../shared/design/app_spacing.dart';
+import '../application/greeting_notifications.dart';
 import '../data/partner_settings_store.dart';
 import '../domain/partner_settings.dart';
 
@@ -15,16 +16,22 @@ typedef GreetingTimePicker =
 ///
 /// Opened from "Partner greetings" in the settings sheet. One switch turns
 /// the partner's greetings on or off; under it the learner sets up to two
-/// times of day. Every change is saved straight away.
+/// times of day. Every change is saved straight away, and the phone's
+/// greeting notifications are set up again to match (build step 5.2).
 class PartnerSettingsScreen extends StatefulWidget {
   const PartnerSettingsScreen({
     this.store = const PartnerSettingsStore(),
     this.pickTime = _pickWithClockDialog,
+    this.notifications,
     super.key,
   });
 
   final PartnerSettingsStore store;
   final GreetingTimePicker pickTime;
+
+  /// Sets the phone's greeting notifications from the settings. None means
+  /// the settings are only saved.
+  final GreetingNotifications? notifications;
 
   @override
   State<PartnerSettingsScreen> createState() => _PartnerSettingsScreenState();
@@ -45,6 +52,9 @@ Future<GreetingTime?> _pickWithClockDialog(
 class _PartnerSettingsScreenState extends State<PartnerSettingsScreen> {
   PartnerSettings? _settings;
 
+  /// Greetings are on but the phone is not allowed to show notifications.
+  bool _blocked = false;
+
   @override
   void initState() {
     super.initState();
@@ -56,11 +66,21 @@ class _PartnerSettingsScreenState extends State<PartnerSettingsScreen> {
     if (mounted) {
       setState(() => _settings = settings);
     }
+    await _checkBlocked(settings);
   }
 
   Future<void> _apply(PartnerSettings next) async {
     setState(() => _settings = next);
     await widget.store.save(next);
+    await widget.notifications?.settingsChanged(next);
+    await _checkBlocked(next);
+  }
+
+  Future<void> _checkBlocked(PartnerSettings settings) async {
+    final blocked = await widget.notifications?.isBlocked(settings) ?? false;
+    if (mounted && blocked != _blocked) {
+      setState(() => _blocked = blocked);
+    }
   }
 
   Future<void> _changeTime(int index) async {
@@ -114,6 +134,20 @@ class _PartnerSettingsScreenState extends State<PartnerSettingsScreen> {
                   activeTrackColor: AppColors.cyan.withValues(alpha: 0.4),
                   onChanged: (on) => _apply(settings.withGreetingsOn(on)),
                 ),
+                if (_blocked)
+                  const Padding(
+                    key: ValueKey('greetings-blocked'),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Text(
+                      'Notifications are switched off for this app in the '
+                      "phone's settings, so the greetings will not appear. "
+                      'Allow them there to see the greetings.',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
                 if (settings.greetingsOn) ...[
                   const Padding(
                     padding: EdgeInsets.fromLTRB(
