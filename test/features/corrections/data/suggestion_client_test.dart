@@ -4,6 +4,7 @@ import 'package:characters/characters.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/services/prompts/correction_prompt.dart';
+import 'package:spanish_correction_app/core/services/prompts/two_step_subcategory_prompt.dart';
 import 'package:spanish_correction_app/features/corrections/data/suggestion_client.dart';
 import 'package:spanish_correction_app/features/corrections/domain/correction_item.dart';
 import 'package:spanish_correction_app/features/corrections/domain/error_category.dart';
@@ -99,7 +100,7 @@ void main() {
   group('the two-step prompts', () {
     test('ask for the list of items only, not a rewritten text', () {
       for (final prompt in [
-        twoStepIssuesPromptSpanish,
+        twoStepIssuesWithSubcategoryPromptSpanish,
         twoStepSuggestionsPromptSpanish,
       ]) {
         expect(prompt, contains('one field, "items"'));
@@ -155,11 +156,14 @@ void main() {
 
         expect(calls, hasLength(2));
         expect(calls[0].model, 'gpt-6-luna');
-        expect(calls[0].systemPrompt, twoStepIssuesPromptSpanish);
+        expect(
+          calls[0].systemPrompt,
+          twoStepIssuesWithSubcategoryPromptSpanish,
+        );
         expect(calls[0].userText, 'Text to review:\nVoy despues.');
         expect(
           calls[0].responseFormat,
-          twoStepResponseFormat(twoStepIssueCategories),
+          twoStepSubcategoryResponseFormat(twoStepIssueCategories),
         );
         expect(calls[1].model, 'gpt-6-sol');
         expect(calls[1].systemPrompt, twoStepSuggestionsPromptSpanish);

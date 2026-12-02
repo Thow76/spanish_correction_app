@@ -21,8 +21,8 @@ abstract class PracticeCopies {
   /// that "Show context" still works after a chat has gone. [chatId] is the
   /// chat the point came from, or none. [inputMode] says whether the text
   /// was typed or spoken, so the games never ask for the spelling of
-  /// something only ever said aloud. [subcategory] comes from the check
-  /// once step P.12b is built; until then it is none.
+  /// something only ever said aloud. [subcategory] is the one the check
+  /// named for the point (step P.12b), or none.
   Future<void> copySaved(
     SavedCorrection saved, {
     required String contextText,

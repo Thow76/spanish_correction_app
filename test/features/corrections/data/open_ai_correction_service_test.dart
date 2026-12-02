@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
 import 'package:spanish_correction_app/core/services/prompt_builder.dart';
 import 'package:spanish_correction_app/core/services/prompts/correction_prompt.dart';
+import 'package:spanish_correction_app/core/services/prompts/two_step_subcategory_prompt.dart';
 import 'package:spanish_correction_app/features/corrections/application/correction_service_exception.dart';
 import 'package:spanish_correction_app/features/corrections/data/open_ai_correction_service.dart';
 import 'package:spanish_correction_app/features/corrections/domain/correction_input_mode.dart';
@@ -324,7 +325,7 @@ void main() {
         'the two groups come back as one response, Issues first', () async {
       const submitted = 'Vi mucho trafico ayer y hice una decisión.';
       final client = _RoutingHttpClient({
-        twoStepIssuesPromptSpanish: itemsReply([
+        twoStepIssuesWithSubcategoryPromptSpanish: itemsReply([
           item('trafico', 'tráfico', 'Spelling', 'Needs the accent.'),
         ]),
         twoStepSuggestionsPromptSpanish: itemsReply([
@@ -364,7 +365,7 @@ void main() {
       );
       expect(client.modelsSent, ['gpt-6-luna', 'gpt-6-sol']);
       expect(client.systemPromptsSent, [
-        twoStepIssuesPromptSpanish,
+        twoStepIssuesWithSubcategoryPromptSpanish,
         twoStepSuggestionsPromptSpanish,
       ]);
     });
@@ -372,7 +373,7 @@ void main() {
     test('typed text keeps a Spelling item, which is the default', () async {
       const submitted = 'Donde esta el baño?';
       final client = _RoutingHttpClient({
-        twoStepIssuesPromptSpanish: itemsReply([
+        twoStepIssuesWithSubcategoryPromptSpanish: itemsReply([
           item(
             'Donde esta el baño?',
             '¿Dónde está el baño?',
@@ -398,7 +399,7 @@ void main() {
       () async {
         const submitted = 'Donde esta el baño? Ayer yo fue al mercado.';
         final client = _RoutingHttpClient({
-          twoStepIssuesPromptSpanish: itemsReply([
+          twoStepIssuesWithSubcategoryPromptSpanish: itemsReply([
             item(
               'Donde esta el baño?',
               '¿Dónde está el baño?',

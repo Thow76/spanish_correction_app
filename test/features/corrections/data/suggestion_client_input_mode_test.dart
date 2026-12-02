@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/services/prompts/correction_prompt.dart';
+import 'package:spanish_correction_app/core/services/prompts/two_step_subcategory_prompt.dart';
 import 'package:spanish_correction_app/features/corrections/data/suggestion_client.dart';
 import 'package:spanish_correction_app/features/corrections/domain/correction_input_mode.dart';
 import 'package:spanish_correction_app/features/corrections/domain/error_category.dart';
@@ -126,7 +127,10 @@ void main() {
 
       await client.check(text, inputMode: CorrectionInputMode.spoken);
 
-      expect(firstFormat, twoStepResponseFormat(twoStepIssueCategories));
+      expect(
+        firstFormat,
+        twoStepSubcategoryResponseFormat(twoStepIssueCategories),
+      );
     });
   });
 }

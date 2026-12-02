@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:characters/characters.dart';
 
 import '../../../core/services/prompts/correction_prompt.dart';
+import '../../../core/services/prompts/two_step_subcategory_prompt.dart';
 import '../domain/correction_input_mode.dart';
 import '../domain/correction_item.dart';
 import '../domain/correction_span_trim_calculator.dart';
@@ -32,19 +33,25 @@ typedef SuggestionChatCall =
       Map<String, Object?>? responseFormat,
     });
 
-/// One four-part item exactly as a step returned it (decision P4).
+/// One item exactly as a step returned it (decision P4): four parts, and
+/// from step 1 a fifth, the subcategory (build step P.12b).
 class SuggestionStepItem {
   const SuggestionStepItem({
     required this.written,
     required this.suggestion,
     required this.category,
     required this.reason,
+    this.subcategory,
   });
 
   final String written;
   final String suggestion;
   final String category;
   final String reason;
+
+  /// The subcategory step 1 named, exactly as it wrote it; null when the
+  /// reply carried none, as for every step 2 item.
+  final String? subcategory;
 }
 
 /// Parses one step's reply into its items. Tolerates Markdown fences or
@@ -75,6 +82,7 @@ List<SuggestionStepItem> parseSuggestionStepReply(String replyText) {
     final suggestion = raw['suggestion'];
     final category = raw['category'];
     final reason = raw['reason'];
+    final subcategory = raw['subcategory'];
     if (written is! String ||
         suggestion is! String ||
         category is! String ||
@@ -87,6 +95,7 @@ List<SuggestionStepItem> parseSuggestionStepReply(String replyText) {
         suggestion: suggestion,
         category: category,
         reason: reason,
+        subcategory: subcategory is String ? subcategory : null,
       ),
     );
   }
@@ -192,10 +201,12 @@ class SuggestionClient {
   }) async {
     final issuesReply = await _call(
       model: issuesModel,
-      systemPrompt: twoStepIssuesPromptSpanish,
+      // Step 1 also names each point's subcategory, in the same call
+      // (build step P.12b).
+      systemPrompt: twoStepIssuesWithSubcategoryPromptSpanish,
       userText: buildTwoStepUserContent(text),
       stageLabel: 'suggestion_check_issues',
-      responseFormat: twoStepResponseFormat(twoStepIssueCategories),
+      responseFormat: twoStepSubcategoryResponseFormat(twoStepIssueCategories),
     );
     final issueEdits = placeSuggestionEdits(
       text,
@@ -341,6 +352,7 @@ PlacedSuggestionEdit _trimToChangedWords({
       suggestion: trim.trimmedCorrectedPhrase,
       category: item.category,
       reason: item.reason,
+      subcategory: item.subcategory,
     ),
     source: item,
     category: category,
@@ -422,6 +434,12 @@ SuggestionCheckResult buildSuggestionCheckResult({
         originalPhrase: edit.item.written,
         correctedPhrase: edit.item.suggestion,
         category: edit.category,
+        // A missing or unknown name falls back to the broad subcategory of
+        // the point's category (build step P.12b).
+        subcategory: subcategoryForIssue(
+          edit.category.label,
+          edit.item.subcategory,
+        ),
         shortExplanation: edit.item.reason,
         startIndex: _graphemeIndex(originalText, edit.start),
         endIndex: _graphemeIndex(originalText, edit.end),
