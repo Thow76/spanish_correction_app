@@ -340,6 +340,329 @@ void main() {
     });
   });
 
+  group('Spanish labels that name the particular case', () {
+    TestReviewRow read(String label) =>
+        readTestReview(_file([_row(label: label)])).rows.single;
+
+    test('are mapped by their opening word or words', () {
+      const expected = {
+        'Género: la cárcel': PracticeSubcategory.agreement,
+        'Concordancia con influencia': PracticeSubcategory.agreement,
+        'A personal: orientar': PracticeSubcategory.prepositions,
+        'Preposición: ayudar a': PracticeSubcategory.prepositions,
+        'Preposiciones: en y a': PracticeSubcategory.prepositions,
+        'Régimen: acceder a': PracticeSubcategory.prepositions,
+        'Subjuntivo tras querer que': PracticeSubcategory.subjunctive,
+        'Artículo y contracción: al continente': PracticeSubcategory.articles,
+        'Pronombre: lo y le': PracticeSubcategory.pronouns,
+        'Verbo pronominal: quejarse': PracticeSubcategory.pronouns,
+        'Conjugación: poner': PracticeSubcategory.verbFormsAndTenses,
+        'Infinitivo tras preposición': PracticeSubcategory.verbFormsAndTenses,
+        'Imperfecto: descripción': PracticeSubcategory.verbFormsAndTenses,
+        'Pretérito: ir': PracticeSubcategory.verbFormsAndTenses,
+        'Gerundio: seguir': PracticeSubcategory.verbFormsAndTenses,
+        'Verbo conjugado tras que': PracticeSubcategory.verbFormsAndTenses,
+        'Ser / estar: cansado': PracticeSubcategory.serAndEstar,
+        'Locución: a pesar de': PracticeSubcategory.sentenceStructure,
+        'Construcción: tener que': PracticeSubcategory.sentenceStructure,
+        'Relativa: lo que': PracticeSubcategory.sentenceStructure,
+        'Interrogativa indirecta': PracticeSubcategory.sentenceStructure,
+        'Interrogativo: cuál': PracticeSubcategory.sentenceStructure,
+      };
+      for (final entry in expected.entries) {
+        final row = read('Grammar error · ${entry.key}');
+        expect(row.subcategory, entry.value, reason: entry.key);
+        expect(row.category, PracticeCategory.grammar, reason: entry.key);
+        expect(row.label, entry.key);
+      }
+      final file = readTestReview(
+        _file([
+          for (final (index, label) in expected.keys.indexed)
+            _row(id: 'FB-${index + 1}', label: 'Grammar error · $label'),
+        ]),
+      );
+      expect(file.labelsNotInTable, isEmpty);
+    });
+
+    test('the opening alone is enough', () {
+      expect(
+        read('Grammar error · Subjuntivo').subcategory,
+        PracticeSubcategory.subjunctive,
+      );
+      expect(
+        read('Grammar error · Género').subcategory,
+        PracticeSubcategory.agreement,
+      );
+    });
+
+    test('capitals and accents do not matter', () {
+      expect(
+        read('Grammar error · GENERO: la cárcel').subcategory,
+        PracticeSubcategory.agreement,
+      );
+      expect(
+        read('Grammar error · regimen: acceder a').subcategory,
+        PracticeSubcategory.prepositions,
+      );
+      expect(
+        read('Grammar error · artículo: el agua').subcategory,
+        PracticeSubcategory.articles,
+      );
+    });
+
+    test('only whole opening words count', () {
+      // "Generoso" begins with the letters of "Género" but is another word.
+      final file = readTestReview(
+        _file([_row(label: 'Grammar error · Generoso: significado')]),
+      );
+      expect(file.rows.single.subcategory, isNull);
+      expect(file.labelsNotInTable, ['Generoso: significado']);
+    });
+
+    test('a label in the exact table is still read from that table', () {
+      expect(
+        read('Grammar error · Noun gender').subcategory,
+        PracticeSubcategory.agreement,
+      );
+      expect(
+        read('Grammar error · Ser/estar').subcategory,
+        PracticeSubcategory.serAndEstar,
+      );
+    });
+
+    test('"Vocabulario" is Word Choice with no subcategory, and is not '
+        'listed as unknown', () {
+      final file = readTestReview(
+        _file([_row(label: 'Language note · Vocabulario: la cita')]),
+      );
+      expect(file.rows.single.category, PracticeCategory.wordChoice);
+      expect(file.rows.single.subcategory, isNull);
+      expect(file.labelsNotInTable, isEmpty);
+    });
+
+    test('a Spanish label that fits no opening is still listed', () {
+      final file = readTestReview(
+        _file([_row(label: 'Grammar error · Expresión de tiempo: hace')]),
+      );
+      expect(file.rows.single.category, PracticeCategory.grammar);
+      expect(file.rows.single.subcategory, isNull);
+      expect(file.labelsNotInTable, ['Expresión de tiempo: hace']);
+    });
+
+    test('every opening sits under its own category', () {
+      for (final entry in testReviewSubcategoryOpenings.entries) {
+        expect(
+          PracticeSubcategory.forCategory(entry.value.category),
+          contains(entry.value),
+          reason: entry.key,
+        );
+      }
+    });
+  });
+
+  group('Key Language rows', () {
+    final file = _file([
+      _row(id: 'FB-0001'),
+      _row(
+        id: 'KL-0001',
+        source: 'Key Language',
+        original: 'echar de menos',
+        corrected: 'Echo de menos a mi hermana.',
+      ),
+      // Without an Item ID it would otherwise be listed as unreadable.
+      _row(id: '', source: ' key language ', original: 'a lo mejor'),
+      _row(id: 'FB-0002'),
+    ]);
+
+    test('are passed over, counted, and not listed as unreadable', () {
+      final read = readTestReview(file);
+
+      expect([for (final row in read.rows) row.itemId], ['FB-0001', 'FB-0002']);
+      expect(read.keyLanguageSkipped, 2);
+      expect(read.unreadable, isEmpty);
+    });
+
+    test('a file with no Source Type column skips nothing', () {
+      final read = readTestReview(
+        'Item ID,Original Phrase,Corrected Phrase,Source\n'
+        'FB-0001,Tengo irme.,Tengo que irme.,Key Language',
+      );
+      expect(read.rows.single.itemId, 'FB-0001');
+      expect(read.rows.single.source, 'Key Language');
+      expect(read.keyLanguageSkipped, 0);
+    });
+
+    test('the import leaves them out and says how many', () async {
+      final database = PracticeDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+
+      final result = await TestReviewImporter(database).import(file);
+
+      expect(result.imported, 2);
+      expect(result.keyLanguageSkipped, 2);
+      expect(
+        result.note,
+        '2 mistakes imported from Test Review.\n'
+        '2 Key Language rows skipped (phrases, not mistakes).\n'
+        'No Feedback file was found, so no explanations were added.',
+      );
+      expect(
+        [
+          for (final item
+              in await database.select(database.practiceItems).get())
+            item.id,
+        ]..sort(),
+        ['FB-0001', 'FB-0002'],
+      );
+    });
+  });
+
+  group('reading the Feedback file', () {
+    test('finds the two columns by name, wherever they sit', () {
+      final feedback = readFeedbackExplanations(
+        'Date,Correction / explanation,Session,ITEM ID\n'
+        '2026-01-05,"pensar en, not pensar de",Trabajo,FB-0001\n'
+        '2026-01-06,buscar takes no preposition,Casa,FB-0002',
+      );
+
+      expect(feedback.problem, isNull);
+      expect(feedback.byItemId, {
+        'FB-0001': 'pensar en, not pensar de',
+        'FB-0002': 'buscar takes no preposition',
+      });
+    });
+
+    test('a column headed "Explanation" serves too', () {
+      final feedback = readFeedbackExplanations(
+        'Item ID,Explanation\nFB-0001,ser for what something is',
+      );
+      expect(feedback.byItemId, {'FB-0001': 'ser for what something is'});
+    });
+
+    test('rows with no Item ID or no explanation are passed over, and the '
+        'first explanation for an Item ID is kept', () {
+      final feedback = readFeedbackExplanations(
+        'Item ID,Explanation\n'
+        ',an explanation with no id\n'
+        'FB-0001,\n'
+        'FB-0001,the first one\n'
+        'FB-0001,a later one',
+      );
+      expect(feedback.byItemId, {'FB-0001': 'the first one'});
+    });
+
+    test('a file without the columns is not used, and says why', () {
+      final noExplanation = readFeedbackExplanations('Item ID,Date\nFB-1,x');
+      expect(noExplanation.byItemId, isEmpty);
+      expect(noExplanation.problem, contains('Explanation'));
+
+      final noId = readFeedbackExplanations('Explanation\nsomething');
+      expect(noId.byItemId, isEmpty);
+      expect(noId.problem, contains('"Item ID"'));
+
+      expect(readFeedbackExplanations('').problem, isNotNull);
+    });
+  });
+
+  group('explanations from the Feedback file', () {
+    late PracticeDatabase database;
+    late TestReviewImporter importer;
+
+    setUp(() {
+      database = PracticeDatabase(NativeDatabase.memory());
+      importer = TestReviewImporter(database);
+    });
+
+    tearDown(() => database.close());
+
+    Future<Map<String, String>> explanations() async => {
+      for (final item in await database.select(database.practiceItems).get())
+        item.id: item.explanation,
+    };
+
+    final review = _file([
+      _row(id: 'FB-0001'),
+      _row(id: 'FB-0002'),
+      _row(id: 'FB-0003', explanation: 'from Test Review itself'),
+    ]);
+    const feedback =
+        'Item ID,Correction / explanation\n'
+        'FB-0001,pensar en + infinitive\n'
+        'FB-0003,from Feedback\n'
+        'FB-0099,for a mistake that is not in Test Review';
+
+    test('fill each mistake by its Item ID, and a mistake with no match '
+        'stays empty', () async {
+      final result = await importer.import(review, feedbackCsvText: feedback);
+
+      expect(await explanations(), {
+        'FB-0001': 'pensar en + infinitive',
+        'FB-0002': '',
+        // An explanation the Test Review file already gives is kept.
+        'FB-0003': 'from Test Review itself',
+      });
+      expect(result.explanationsFound, 2);
+      expect(result.mistakesRead, 3);
+      expect(
+        result.note,
+        '3 mistakes imported from Test Review.\n'
+        'Explanations found in Feedback for 2 of 3 mistakes.',
+      );
+    });
+
+    test('without the file, every explanation is empty as before', () async {
+      final result = await importer.import(
+        _file([_row(id: 'FB-0001'), _row(id: 'FB-0002')]),
+      );
+
+      expect(await explanations(), {'FB-0001': '', 'FB-0002': ''});
+      expect(result.feedbackGiven, isFalse);
+      expect(result.explanationsFound, 0);
+      expect(result.note, contains('No Feedback file was found'));
+    });
+
+    test('a Feedback file that cannot be used adds nothing and says why, '
+        'and the mistakes still come across', () async {
+      final result = await importer.import(
+        review,
+        feedbackCsvText: 'Date,Session\n2026-01-05,Trabajo',
+      );
+
+      expect(result.imported, 3);
+      expect((await explanations())['FB-0001'], '');
+      expect(result.feedbackProblem, isNotNull);
+      expect(result.note, contains('No explanations were added.'));
+    });
+
+    test('the explanation becomes the hint on Repair and Spot the '
+        'error', () async {
+      await importer.import(review, feedbackCsvText: feedback);
+      final item = await (database.select(
+        database.practiceItems,
+      )..where((row) => row.id.equals('FB-0001'))).getSingle();
+
+      final built = buildQuestions(item.toQuestionSource(), random: Random(1));
+      expect(
+        built.forGame(GameType.repair)!.explanation,
+        'pensar en + infinitive',
+      );
+      expect(
+        built.forGame(GameType.spotError)!.explanation,
+        'pensar en + infinitive',
+      );
+    });
+
+    test('the bundled file is read from secrets/feedback.csv, and is '
+        'nothing at all when it is not there', () async {
+      expect(feedbackCsvAsset, 'secrets/feedback.csv');
+      expect(
+        await loadFeedbackCsv(bundle: _Bundle({feedbackCsvAsset: feedback})),
+        feedback,
+      );
+      expect(await loadFeedbackCsv(bundle: _Bundle({})), isNull);
+    });
+  });
+
   group('rows that cannot be read are listed, not guessed', () {
     test('each with its row number and its reason', () {
       final file = readTestReview(
@@ -469,6 +792,7 @@ void main() {
       expect(
         result.note,
         '3 mistakes imported from Test Review.\n'
+        'No Feedback file was found, so no explanations were added.\n'
         '1 row could not be read:\n'
         'Row 5: it has no Item ID.',
       );

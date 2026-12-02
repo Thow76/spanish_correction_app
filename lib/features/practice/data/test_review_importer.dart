@@ -22,6 +22,11 @@ import 'practice_database.dart';
 /// phone and never reaches GitHub.
 const String testReviewCsvAsset = 'secrets/test_review.csv';
 
+/// Where the optional export of the Feedback tab is kept, beside the Test
+/// Review file. It supplies each mistake's explanation, which the Test
+/// Review tab does not hold.
+const String feedbackCsvAsset = 'secrets/feedback.csv';
+
 /// What one run of the import did.
 class TestReviewImportResult {
   const TestReviewImportResult({
@@ -29,6 +34,11 @@ class TestReviewImportResult {
     required this.alreadyThere,
     required this.unreadable,
     required this.labelsNotInTable,
+    this.keyLanguageSkipped = 0,
+    this.mistakesRead = 0,
+    this.explanationsFound = 0,
+    this.feedbackGiven = false,
+    this.feedbackProblem,
     this.problem,
   });
 
@@ -46,6 +56,24 @@ class TestReviewImportResult {
   /// mistakes came across with no subcategory.
   final List<String> labelsNotInTable;
 
+  /// How many rows were passed over because their Source Type is "Key
+  /// Language": a phrase with an example sentence, not a mistake.
+  final int keyLanguageSkipped;
+
+  /// How many mistakes the Test Review file held that could be read,
+  /// whether written this time or already there.
+  final int mistakesRead;
+
+  /// For how many of those the Feedback file had an explanation.
+  final int explanationsFound;
+
+  /// Whether a Feedback file was handed to the import at all.
+  final bool feedbackGiven;
+
+  /// Why the Feedback file could not be used, or null when it could or
+  /// when there was none.
+  final String? feedbackProblem;
+
   /// Why the whole file could not be used, or null when it could.
   final String? problem;
 
@@ -58,6 +86,17 @@ class TestReviewImportResult {
           'Test Review.',
       if (alreadyThere > 0)
         '$alreadyThere already imported and left as they are.',
+      if (keyLanguageSkipped > 0)
+        '$keyLanguageSkipped Key Language '
+            '${keyLanguageSkipped == 1 ? 'row' : 'rows'} skipped (phrases, '
+            'not mistakes).',
+      if (!feedbackGiven)
+        'No Feedback file was found, so no explanations were added.'
+      else if (feedbackProblem != null)
+        'No explanations were added. $feedbackProblem'
+      else
+        'Explanations found in Feedback for $explanationsFound of '
+            '$mistakesRead ${mistakesRead == 1 ? 'mistake' : 'mistakes'}.',
       if (unreadable.isNotEmpty)
         '${unreadable.length} ${unreadable.length == 1 ? 'row' : 'rows'} '
             'could not be read:',
@@ -80,6 +119,19 @@ Future<String?> loadTestReviewCsv({AssetBundle? bundle}) async {
   }
 }
 
+/// Reads the export of the Feedback tab bundled with the app, or returns
+/// null when there is none.
+Future<String?> loadFeedbackCsv({AssetBundle? bundle}) async {
+  try {
+    return await (bundle ?? rootBundle).loadString(
+      feedbackCsvAsset,
+      cache: false,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Writes the mistakes of a Test Review file into the practice database.
 class TestReviewImporter {
   const TestReviewImporter(this._database);
@@ -93,11 +145,21 @@ class TestReviewImporter {
   /// item's own id, so running the import again adds nothing twice and
   /// changes nothing already imported: progress made in Corregir since the
   /// first run is never overwritten.
+  ///
+  /// [feedbackCsvText] is the text of the Feedback file, or null when there
+  /// is none. A mistake whose Item ID is in it takes its explanation from
+  /// it, unless the Test Review file already gave one. A mistake with no
+  /// match keeps an empty explanation; nothing is guessed.
   Future<TestReviewImportResult> import(
     String csvText, {
+    String? feedbackCsvText,
     String language = 'spanish',
   }) async {
     final file = readTestReview(csvText);
+    final feedback = feedbackCsvText == null
+        ? null
+        : readFeedbackExplanations(feedbackCsvText);
+    final explanations = feedback?.byItemId ?? const <String, String>{};
     if (file.problem != null) {
       return TestReviewImportResult(
         imported: 0,
@@ -110,6 +172,9 @@ class TestReviewImporter {
 
     var imported = 0;
     var alreadyThere = 0;
+    final explanationsFound = file.rows
+        .where((row) => explanations.containsKey(row.itemId))
+        .length;
     await _database.transaction(() async {
       final existing = {
         for (final row in await (_database.selectOnly(
@@ -132,7 +197,11 @@ class TestReviewImporter {
                 correctedSentence: row.corrected,
                 originalPhrase: row.originalPhrase,
                 correctedPhrase: row.correctedPhrase,
-                explanation: Value(row.explanation),
+                explanation: Value(
+                  row.explanation.isNotEmpty
+                      ? row.explanation
+                      : explanations[row.itemId] ?? '',
+                ),
                 category: row.category,
                 subcategory: Value(row.subcategory),
                 contextText: Value(row.original),
@@ -153,6 +222,11 @@ class TestReviewImporter {
       alreadyThere: alreadyThere,
       unreadable: file.unreadable,
       labelsNotInTable: file.labelsNotInTable,
+      keyLanguageSkipped: file.keyLanguageSkipped,
+      mistakesRead: file.rows.length,
+      explanationsFound: explanationsFound,
+      feedbackGiven: feedback != null,
+      feedbackProblem: feedback?.problem,
     );
   }
 }

@@ -156,6 +156,7 @@ class TestReviewFile {
     required this.rows,
     required this.unreadable,
     required this.labelsNotInTable,
+    this.keyLanguageSkipped = 0,
     this.problem,
   });
 
@@ -163,7 +164,8 @@ class TestReviewFile {
   const TestReviewFile.unusable(String this.problem)
     : rows = const [],
       unreadable = const [],
-      labelsNotInTable = const [];
+      labelsNotInTable = const [],
+      keyLanguageSkipped = 0;
 
   /// The mistakes that were read, in the file's order.
   final List<TestReviewRow> rows;
@@ -174,6 +176,10 @@ class TestReviewFile {
   /// The sheet's category labels that are not in the table, in the order
   /// first met. Their mistakes are read with no subcategory.
   final List<String> labelsNotInTable;
+
+  /// How many rows were passed over because their Source Type is "Key
+  /// Language": a phrase with an example sentence, not a mistake.
+  final int keyLanguageSkipped;
 
   /// Why the whole file could not be used (a needed column is missing, or
   /// the file is empty), or null when it could.
@@ -200,6 +206,8 @@ const Map<String, List<String>> testReviewHeaders = {
   ],
   'explanation': ['explanation', 'correction / explanation', 'rule', 'note'],
   'source': ['source', 'source type', 'session', 'session/topic'],
+  // Read on its own as well, to tell Key Language rows from mistakes.
+  'sourceType': ['source type'],
   'stage': ['stage'],
   'lockedStage': ['locked stage'],
   'retired': ['retired'],
@@ -354,10 +362,85 @@ const Map<String, String> testReviewCategories = {
   'calque': PracticeCategory.naturalPhrasing,
 };
 
-/// Small letters, with every run of anything that is not a letter or a
-/// digit turned into one space.
+/// The opening word or words of a Spanish label, and the subcategory they
+/// map to. Used only when the whole label is not in
+/// [testReviewSubcategories]: the sheet's labels often name the general
+/// point and then the particular case, as in "Género: la cárcel" or
+/// "Subjuntivo tras querer que". Written as [_plain] leaves them, so
+/// without capitals or accents. Where two openings both fit, the longer
+/// one decides.
+const Map<String, PracticeSubcategory> testReviewSubcategoryOpenings = {
+  // Grammar: Agreement.
+  'genero': PracticeSubcategory.agreement,
+  'concordancia': PracticeSubcategory.agreement,
+  // Grammar: Prepositions.
+  'a personal': PracticeSubcategory.prepositions,
+  'preposicion': PracticeSubcategory.prepositions,
+  'preposiciones': PracticeSubcategory.prepositions,
+  'regimen': PracticeSubcategory.prepositions,
+  // Grammar: Subjunctive.
+  'subjuntivo': PracticeSubcategory.subjunctive,
+  // Grammar: Articles.
+  'articulo': PracticeSubcategory.articles,
+  // Grammar: Pronouns.
+  'pronombre': PracticeSubcategory.pronouns,
+  'verbo pronominal': PracticeSubcategory.pronouns,
+  // Grammar: Verb forms and tenses.
+  'conjugacion': PracticeSubcategory.verbFormsAndTenses,
+  'infinitivo': PracticeSubcategory.verbFormsAndTenses,
+  'imperfecto': PracticeSubcategory.verbFormsAndTenses,
+  'preterito': PracticeSubcategory.verbFormsAndTenses,
+  'gerundio': PracticeSubcategory.verbFormsAndTenses,
+  'verbo conjugado': PracticeSubcategory.verbFormsAndTenses,
+  // Grammar: Ser and estar.
+  'ser estar': PracticeSubcategory.serAndEstar,
+  // Grammar: Sentence structure.
+  'locucion': PracticeSubcategory.sentenceStructure,
+  'construccion': PracticeSubcategory.sentenceStructure,
+  'relativa': PracticeSubcategory.sentenceStructure,
+  'interrogativa': PracticeSubcategory.sentenceStructure,
+  'interrogativo': PracticeSubcategory.sentenceStructure,
+};
+
+/// The opening word or words of a Spanish label that name one of the four
+/// categories without naming a subcategory. Used like
+/// [testReviewSubcategoryOpenings].
+const Map<String, String> testReviewCategoryOpenings = {
+  'vocabulario': PracticeCategory.wordChoice,
+};
+
+/// The entry of [openings] whose key is the whole of [plainLabel] or its
+/// opening words, or null when there is none. The longest key that fits
+/// decides.
+T? _byOpening<T>(Map<String, T> openings, String plainLabel) {
+  String? best;
+  for (final opening in openings.keys) {
+    if (plainLabel != opening && !plainLabel.startsWith('$opening ')) {
+      continue;
+    }
+    if (best == null || opening.length > best.length) best = opening;
+  }
+  return best == null ? null : openings[best];
+}
+
+/// Written accents and the two dots on "ü" taken off, and "ñ" kept.
+const Map<String, String> _withoutAccents = {
+  'á': 'a',
+  'é': 'e',
+  'í': 'i',
+  'ó': 'o',
+  'ú': 'u',
+  'ü': 'u',
+};
+
+/// Small letters without written accents, with every run of anything that
+/// is not a letter or a digit turned into one space. Labels are compared
+/// in this form, so capitals, accents and punctuation do not matter.
 String _plain(String value) => value
     .toLowerCase()
+    .split('')
+    .map((letter) => _withoutAccents[letter] ?? letter)
+    .join()
     .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
     .trim();
 
@@ -429,6 +512,7 @@ TestReviewFile readTestReview(String csvText) {
   final unreadable = <UnreadableRow>[];
   final labelsNotInTable = <String>[];
   final seenIds = <String>{};
+  var keyLanguageSkipped = 0;
 
   for (var index = 1; index < table.length; index++) {
     final cells = table[index];
@@ -437,6 +521,13 @@ TestReviewFile readTestReview(String csvText) {
     String cell(String key) {
       final at = columns[key]!;
       return at >= 0 && at < cells.length ? cells[at].trim() : '';
+    }
+
+    // A Key Language row is a phrase with an example sentence, not a
+    // mistake, so it is passed over before anything else is asked of it.
+    if (_plain(cell('sourceType')) == 'key language') {
+      keyLanguageSkipped++;
+      continue;
     }
 
     final itemId = cell('itemId');
@@ -503,12 +594,20 @@ TestReviewFile readTestReview(String csvText) {
     final label = dot >= 0 ? labelCell.substring(dot + 1).trim() : labelCell;
     final isNote = kind.startsWith('language note') || kind == 'suggestion';
     final plainLabel = _plain(label);
-    final subcategory = testReviewSubcategories[plainLabel];
+    // The whole label first; failing that, its opening word or words.
+    final subcategory =
+        testReviewSubcategories[plainLabel] ??
+        (testReviewCategories.containsKey(plainLabel)
+            ? null
+            : _byOpening(testReviewSubcategoryOpenings, plainLabel));
+    final namedCategory =
+        testReviewCategories[plainLabel] ??
+        _byOpening(testReviewCategoryOpenings, plainLabel);
     final String category;
     if (subcategory != null) {
       category = subcategory.category;
-    } else if (testReviewCategories.containsKey(plainLabel)) {
-      category = testReviewCategories[plainLabel]!;
+    } else if (namedCategory != null) {
+      category = namedCategory;
     } else {
       category = isNote
           ? PracticeCategory.naturalPhrasing
@@ -546,5 +645,79 @@ TestReviewFile readTestReview(String csvText) {
     rows: rows,
     unreadable: unreadable,
     labelsNotInTable: labelsNotInTable,
+    keyLanguageSkipped: keyLanguageSkipped,
   );
+}
+
+/// What was read from a Feedback file: the explanation of each mistake, by
+/// its Item ID.
+class FeedbackExplanations {
+  const FeedbackExplanations(this.byItemId) : problem = null;
+
+  /// The file could not be used, for the reason given.
+  const FeedbackExplanations.unusable(String this.problem)
+    : byItemId = const {};
+
+  /// Each Item ID that has an explanation, and that explanation.
+  final Map<String, String> byItemId;
+
+  /// Why the file could not be used, or null when it could.
+  final String? problem;
+}
+
+/// The header names the Feedback file's two columns are known by, compared
+/// without regard to capitals or spacing.
+const Map<String, List<String>> feedbackHeaders = {
+  'itemId': ['item id'],
+  'explanation': [
+    'correction / explanation',
+    'correction/explanation',
+    'explanation',
+  ],
+};
+
+/// Reads the text of a Feedback CSV file (an export of the Feedback tab of
+/// the old sheet) for the explanation of each mistake.
+///
+/// The columns are found by their header names. A row with no Item ID or
+/// no explanation is passed over. When an Item ID appears on more than one
+/// row, the first row that has an explanation is the one kept.
+FeedbackExplanations readFeedbackExplanations(String csvText) {
+  final table = parseCsv(csvText);
+  if (table.isEmpty || table.first.every((cell) => cell.isEmpty)) {
+    return const FeedbackExplanations.unusable(
+      'The Feedback file is empty or has no header row.',
+    );
+  }
+  final headers = [for (final cell in table.first) _header(cell)];
+  int column(String key) {
+    for (final name in feedbackHeaders[key]!) {
+      final at = headers.indexOf(name);
+      if (at >= 0) return at;
+    }
+    return -1;
+  }
+
+  final idAt = column('itemId');
+  final explanationAt = column('explanation');
+  if (idAt < 0 || explanationAt < 0) {
+    final missing = [
+      if (idAt < 0) '"Item ID"',
+      if (explanationAt < 0) '"Correction / explanation" or "Explanation"',
+    ];
+    return FeedbackExplanations.unusable(
+      'The Feedback file has no column headed ${missing.join(' and none '
+      'headed ')} (capitals do not matter).',
+    );
+  }
+
+  final byItemId = <String, String>{};
+  for (final cells in table.skip(1)) {
+    String cell(int at) => at < cells.length ? cells[at].trim() : '';
+    final itemId = cell(idAt);
+    final explanation = cell(explanationAt);
+    if (itemId.isEmpty || explanation.isEmpty) continue;
+    byItemId.putIfAbsent(itemId, () => explanation);
+  }
+  return FeedbackExplanations(byItemId);
 }
