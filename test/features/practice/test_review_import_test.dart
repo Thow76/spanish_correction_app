@@ -291,8 +291,8 @@ void main() {
       expect(friend.subcategory, PracticeSubcategory.falseFriends);
     });
 
-    test('a label not in the table leaves the subcategory empty, and is '
-        'listed once', () {
+    test('a label in neither table is listed once; a Grammar mistake then '
+        'takes the broad subcategory and a language note none', () {
       final file = readTestReview(
         _file([
           _row(id: 'FB-0001', label: 'Grammar error · Time expressions'),
@@ -302,7 +302,8 @@ void main() {
       );
 
       expect(file.rows[0].category, PracticeCategory.grammar);
-      expect(file.rows[0].subcategory, isNull);
+      // A Grammar mistake falls back to the broad subcategory.
+      expect(file.rows[0].subcategory, PracticeSubcategory.sentenceStructure);
       expect(file.rows[2].category, PracticeCategory.naturalPhrasing);
       expect(file.rows[2].subcategory, isNull);
       expect(file.labelsNotInTable, ['Time expressions', 'Register']);
@@ -415,7 +416,10 @@ void main() {
       final file = readTestReview(
         _file([_row(label: 'Grammar error · Generoso: significado')]),
       );
-      expect(file.rows.single.subcategory, isNull);
+      expect(
+        file.rows.single.subcategory,
+        PracticeSubcategory.sentenceStructure,
+      );
       expect(file.labelsNotInTable, ['Generoso: significado']);
     });
 
@@ -440,13 +444,70 @@ void main() {
       expect(file.labelsNotInTable, isEmpty);
     });
 
-    test('a Spanish label that fits no opening is still listed', () {
+    test('a Grammar label that fits nothing goes to Sentence structure, '
+        'the broad subcategory, and is still listed', () {
       final file = readTestReview(
-        _file([_row(label: 'Grammar error · Expresión de tiempo: hace')]),
+        _file([
+          _row(
+            id: 'FB-0001',
+            label: 'Grammar error · Expresión de tiempo: hace',
+          ),
+          _row(id: 'FB-0002', label: 'Grammar error · Missing word'),
+        ]),
       );
-      expect(file.rows.single.category, PracticeCategory.grammar);
+      for (final row in file.rows) {
+        expect(row.category, PracticeCategory.grammar);
+        expect(row.subcategory, PracticeSubcategory.sentenceStructure);
+      }
+      expect(file.labelsNotInTable, [
+        'Expresión de tiempo: hace',
+        'Missing word',
+      ]);
+    });
+
+    test('a Grammar mistake with no label at all goes there too', () {
+      expect(
+        read('Grammar error').subcategory,
+        PracticeSubcategory.sentenceStructure,
+      );
+      expect(read('').subcategory, PracticeSubcategory.sentenceStructure);
+    });
+
+    test('a language note that fits nothing stays Natural phrasing with no '
+        'subcategory', () {
+      final file = readTestReview(
+        _file([_row(label: 'Language note · Registro formal')]),
+      );
+      expect(file.rows.single.category, PracticeCategory.naturalPhrasing);
       expect(file.rows.single.subcategory, isNull);
-      expect(file.labelsNotInTable, ['Expresión de tiempo: hace']);
+      expect(file.labelsNotInTable, ['Registro formal']);
+    });
+
+    test('an English label that joins two points goes by its first', () {
+      const expected = {
+        'Articles and agreement': PracticeSubcategory.articles,
+        'Pronouns and prepositions': PracticeSubcategory.pronouns,
+        'Pronouns and comparisons': PracticeSubcategory.pronouns,
+        'Subjunctive and articles': PracticeSubcategory.subjunctive,
+        'Prepositions after verbs': PracticeSubcategory.prepositions,
+      };
+      final file = readTestReview(
+        _file([
+          for (final (index, label) in expected.keys.indexed)
+            _row(id: 'FB-${index + 1}', label: 'Grammar error · $label'),
+        ]),
+      );
+      expect({
+        for (final row in file.rows) row.label: row.subcategory,
+      }, expected);
+      expect(file.labelsNotInTable, isEmpty);
+    });
+
+    test('where two English openings fit, the longer one decides', () {
+      expect(
+        read('Grammar error · Imperfect subjunctive after si').subcategory,
+        PracticeSubcategory.subjunctive,
+      );
     });
 
     test('every opening sits under its own category', () {
@@ -915,7 +976,8 @@ void main() {
       expect(stored[1].ladderStage, retiredRank);
       expect(stored[1].retired, isTrue);
 
-      expect(stored[2].subcategory, isNull);
+      // "Time expressions" is in neither table: the broad subcategory.
+      expect(stored[2].subcategory, PracticeSubcategory.sentenceStructure);
       expect(stored[2].ladderStage, notOnLadderRank);
     });
 

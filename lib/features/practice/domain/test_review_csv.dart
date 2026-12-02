@@ -120,8 +120,10 @@ class TestReviewRow {
   /// One of Corregir's four categories.
   final String category;
 
-  /// The subcategory from decision G4's list, or none when the sheet's
-  /// label is not in the table.
+  /// The subcategory from decision G4's list. A Grammar mistake always has
+  /// one: when its label is in neither table it is Sentence structure, the
+  /// broad one. None for Natural phrasing, and for Word Choice when the
+  /// label names no subcategory.
   final PracticeSubcategory? subcategory;
 
   /// Where the mistake stands on the ladder, as step P.2's rank.
@@ -173,8 +175,10 @@ class TestReviewFile {
   /// The rows that could not be read, each with its reason.
   final List<UnreadableRow> unreadable;
 
-  /// The sheet's category labels that are not in the table, in the order
-  /// first met. Their mistakes are read with no subcategory.
+  /// The sheet's category labels that are in neither table, in the order
+  /// first met. A Grammar mistake with such a label is read as Sentence
+  /// structure, the broad subcategory; any other has no subcategory. The
+  /// list is kept so the tables can be completed later.
   final List<String> labelsNotInTable;
 
   /// How many rows were passed over because their Source Type is "Key
@@ -217,7 +221,7 @@ const Map<String, List<String>> testReviewHeaders = {
 /// The sheet's category labels and the subcategory each one maps to
 /// (decision G8, point 2). The labels are written as [_plain] leaves them:
 /// small letters, with anything that is not a letter or a digit turned
-/// into one space. A label that is not here leaves the subcategory empty.
+/// into one space. A label that is not here is tried by its opening words.
 const Map<String, PracticeSubcategory> testReviewSubcategories = {
   // Grammar: Agreement.
   'agreement': PracticeSubcategory.agreement,
@@ -594,18 +598,23 @@ TestReviewFile readTestReview(String csvText) {
     final label = dot >= 0 ? labelCell.substring(dot + 1).trim() : labelCell;
     final isNote = kind.startsWith('language note') || kind == 'suggestion';
     final plainLabel = _plain(label);
-    // The whole label first; failing that, its opening word or words.
-    final subcategory =
+    // The whole label first; failing that, its opening word or words, in
+    // Spanish and then in English. The English openings are the whole
+    // labels of the first table, so a label that joins two points goes by
+    // the first: "Articles and agreement" is read as Articles.
+    final matched =
         testReviewSubcategories[plainLabel] ??
         (testReviewCategories.containsKey(plainLabel)
             ? null
-            : _byOpening(testReviewSubcategoryOpenings, plainLabel));
+            : _byOpening(testReviewSubcategoryOpenings, plainLabel) ??
+                  _byOpening(testReviewSubcategories, plainLabel));
     final namedCategory =
         testReviewCategories[plainLabel] ??
         _byOpening(testReviewCategoryOpenings, plainLabel);
+    var subcategory = matched;
     final String category;
-    if (subcategory != null) {
-      category = subcategory.category;
+    if (matched != null) {
+      category = matched.category;
     } else if (namedCategory != null) {
       category = namedCategory;
     } else {
@@ -619,6 +628,11 @@ TestReviewFile readTestReview(String csvText) {
           !labelsNotInTable.contains(label)) {
         labelsNotInTable.add(label);
       }
+      // A Grammar mistake whose label matches nothing goes to the broad
+      // subcategory, which decision G4 defines as taking any other grammar
+      // point (Andrew, 2 Dec 2026, for the moment). Its label stays on the
+      // list above.
+      if (!isNote) subcategory = PracticeSubcategory.sentenceStructure;
     }
 
     rows.add(
