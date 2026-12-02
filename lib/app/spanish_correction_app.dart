@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +24,7 @@ import '../features/navigation/presentation/app_shell.dart';
 import '../features/practice/application/practice_copies.dart';
 import '../features/practice/data/database_practice_copies.dart';
 import '../features/practice/data/practice_database.dart';
+import '../features/practice/data/practice_question_store.dart';
 import '../features/profile/application/profile_repository.dart';
 import '../features/profile/data/file_profile_repository.dart';
 import '../features/saved/application/save_correction_use_case.dart';
@@ -102,7 +105,15 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
       model: config.openAiWalkthroughModel,
     );
     _practiceDatabase = PracticeDatabase.onPhone();
-    _practiceCopies = DatabasePracticeCopies(_practiceDatabase);
+    final practiceQuestions = PracticeQuestionStore(_practiceDatabase);
+    _practiceCopies = DatabasePracticeCopies(
+      _practiceDatabase,
+      questions: practiceQuestions,
+    );
+    // Any mistake the games hold without questions gets them now, by the
+    // fixed rules, with no AI call (step P.8). Nothing waits for it, and a
+    // failure is tried again at the next start.
+    unawaited(practiceQuestions.buildMissing().then((_) {}, onError: (_) {}));
     _repositoryController = CorrectionRepositoryController(
       FileCorrectionRepository(
         // History never removes the card of a chat still on Home (decision
