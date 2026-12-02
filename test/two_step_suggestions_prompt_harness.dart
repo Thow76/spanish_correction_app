@@ -48,12 +48,15 @@
 // - TWO_STEP_ONE_PROMPT: "full" (default) or "lean": the lean one-call
 //   prompt has only the categories, item shape, wording rules and the
 //   regional line, and never touches commas. For isolating the model.
-// - TWO_STEP_SUBCATEGORY: "true" makes step 1 also name one subcategory
-//   for each item, from the fixed list in
-//   lib/features/practice/domain/practice_subcategory.dart (build step
-//   P.12a). Off by default, so an ordinary run still sends exactly the
-//   app's prompt. Step 2 is unchanged. The report gains a "Subcategories"
-//   section. To measure the change, run once without and once with:
+// - TWO_STEP_SUBCATEGORY: step 1 also names one subcategory for each
+//   item, from the fixed list in
+//   lib/features/practice/domain/practice_subcategory.dart. Since build
+//   step P.12b this is what the app sends, so it is on by default and an
+//   ordinary run still sends exactly the app's prompt; "false" sends step
+//   1's prompt as it was before, for comparison. Step 2 is unchanged. With
+//   it on, the report has a "Subcategories" section. It is always off in
+//   TWO_STEP_MODE=one. The measurement of step P.12a was run like this,
+//   once without and once with:
 //     TWO_STEP_LIVE=true TWO_STEP_FIXTURE_SET=all TWO_STEP_RUNS_PER_FIXTURE=5 \
 //     TWO_STEP_OUTPUT=docs/two_step_subcategory_off_5x.md \
 //     flutter test test/two_step_suggestions_prompt_harness.dart --tags live --timeout none
@@ -83,6 +86,7 @@ import 'package:spanish_correction_app/features/corrections/data/suggestion_clie
         placeSuggestionEdits,
         wholeWordMatches;
 import 'package:spanish_correction_app/features/corrections/domain/naturalness_review.dart';
+import 'package:spanish_correction_app/core/services/prompts/two_step_subcategory_prompt.dart';
 import 'package:spanish_correction_app/features/practice/domain/practice_subcategory.dart';
 
 import 'shared/openai_key.dart';
@@ -226,140 +230,28 @@ Map<String, Object?> suggestionResponseFormat(List<String> categories) =>
     twoStepResponseFormat(categories);
 
 // ---------------------------------------------------------------------------
-// Subcategories (build step P.12a): step 1 only, in this test program only
+// Subcategories (build steps P.12a and P.12b): step 1 only
 // ---------------------------------------------------------------------------
 
-/// The category whose list has no broad last item.
-const String _wordChoice = PracticeCategory.wordChoice;
-
-/// The broad subcategory of each category, which takes whatever fits none
-/// of the others (P.12). Word Choice has only two and no broad one.
-const Map<String, PracticeSubcategory> broadSubcategories = {
-  PracticeCategory.grammar: PracticeSubcategory.sentenceStructure,
-  PracticeCategory.spelling: PracticeSubcategory.letters,
-};
-
-/// The subcategories of [category] in the order the prompt lists them: as
-/// decision G4 lists them, with the broad one moved to the end.
-List<PracticeSubcategory> promptSubcategoriesFor(String category) {
-  final broad = broadSubcategories[category];
-  final all = PracticeSubcategory.forCategory(category);
-  return [
-    for (final subcategory in all)
-      if (subcategory != broad) subcategory,
-    ?broad,
-  ];
-}
+// The wording itself lives in the app since build step P.12b
+// (`lib/core/services/prompts/two_step_subcategory_prompt.dart`), where the
+// suggestion client reads it; the names below are kept so the rest of this
+// test program reads as before.
 
 /// Every name step 1 may put in "subcategory".
-List<String> get subcategoryNames => [
-  for (final category in issueCategories)
-    for (final subcategory in promptSubcategoriesFor(category))
-      subcategory.label,
-];
+List<String> get subcategoryNames => twoStepSubcategoryNames;
 
-/// The paragraph that tells step 1 about subcategories, built from the
-/// app's fixed list so the two cannot drift apart.
-String get subcategoryInstructions {
-  final b = StringBuffer(
-    'Each item also names one subcategory. Choose it from the list for '
-    'the item\'s category, and use the name exactly as written here. '
-    'Never invent a new name.\n',
-  );
-  for (final category in issueCategories) {
-    final listed = promptSubcategoriesFor(category);
-    b.writeln(
-      '- $category: ${[for (final s in listed) '${s.label} (${_lowerFirst(s.covers)})'].join('; ')}',
-    );
-  }
-  b.write(
-    'If no other subcategory fits, use '
-    '"${broadSubcategories[PracticeCategory.grammar]!.label}" for Grammar '
-    'and "${broadSubcategories[PracticeCategory.spelling]!.label}" for '
-    'Spelling. For $_wordChoice, choose the closer of its two.\n',
-  );
-  return b.toString();
-}
+/// The paragraph that tells step 1 about subcategories.
+String get subcategoryInstructions => twoStepSubcategoryInstructions;
 
-String _lowerFirst(String text) {
-  final trimmed = text.endsWith('.')
-      ? text.substring(0, text.length - 1)
-      : text;
-  return trimmed.isEmpty
-      ? trimmed
-      : trimmed[0].toLowerCase() + trimmed.substring(1);
-}
+/// Step 1's prompt with the subcategory: since build step P.12b, exactly
+/// what the app sends.
+String get issuesStepSubcategoryPrompt =>
+    twoStepIssuesWithSubcategoryPromptSpanish;
 
-const String _fourFields = 'exactly four fields';
-const String _categoryField =
-    '- "category": one of the allowed categories named above.\n';
-const String _subcategoryField =
-    '- "subcategory": one of the subcategory names listed above for the '
-    'item\'s category.\n';
-const String _allowedCategoriesLine =
-    'The allowed categories are: Spelling, Grammar, Word Choice.\n';
-
-/// Step 1's prompt with the subcategory added: the app's prompt, word for
-/// word, with one paragraph listing the subcategories and a fifth field in
-/// the item shape. Nothing else differs, so a run with it against a run
-/// without measures the subcategory alone. Step P.12b moves this wording
-/// into the app once Andrew is content with the figures.
-String get issuesStepSubcategoryPrompt {
-  for (final anchor in [_fourFields, _categoryField, _allowedCategoriesLine]) {
-    if (anchor.allMatches(issuesStepPrompt).length != 1) {
-      throw StateError(
-        'The step 1 prompt no longer holds "$anchor" exactly once, so the '
-        'subcategory wording cannot be placed.',
-      );
-    }
-  }
-  return issuesStepPrompt
-      .replaceFirst(
-        _allowedCategoriesLine,
-        '$_allowedCategoriesLine\n$subcategoryInstructions',
-      )
-      .replaceFirst(_fourFields, 'exactly five fields')
-      .replaceFirst(_categoryField, '$_categoryField$_subcategoryField');
-}
-
-/// Step 1's reply shape with the fifth field. The service only accepts a
-/// name from [subcategoryNames]; whether it belongs to the item's own
-/// category is checked afterwards ([subcategoryStatus]).
-Map<String, Object?> subcategoryResponseFormat(List<String> categories) => {
-  'type': 'json_schema',
-  'json_schema': {
-    'name': 'suggestion_items_with_subcategory_response',
-    'strict': true,
-    'schema': {
-      'type': 'object',
-      'additionalProperties': false,
-      'required': ['items'],
-      'properties': {
-        'items': {
-          'type': 'array',
-          'items': {
-            'type': 'object',
-            'additionalProperties': false,
-            'required': [
-              'written',
-              'suggestion',
-              'category',
-              'subcategory',
-              'reason',
-            ],
-            'properties': {
-              'written': {'type': 'string'},
-              'suggestion': {'type': 'string'},
-              'category': {'type': 'string', 'enum': categories},
-              'subcategory': {'type': 'string', 'enum': subcategoryNames},
-              'reason': {'type': 'string'},
-            },
-          },
-        },
-      },
-    },
-  },
-};
+/// Step 1's reply shape with the fifth field, as the app sends it.
+Map<String, Object?> subcategoryResponseFormat(List<String> categories) =>
+    twoStepSubcategoryResponseFormat(categories);
 
 /// How an item's subcategory stands against the fixed list.
 enum SubcategoryStatus {
@@ -392,11 +284,12 @@ SubcategoryStatus subcategoryStatus(SuggestionItem item) {
   return SubcategoryStatus.notOnList;
 }
 
-/// `TWO_STEP_SUBCATEGORY`: "true" asks step 1 for a subcategory.
+/// `TWO_STEP_SUBCATEGORY`: whether step 1 is asked for a subcategory. On
+/// unless set to "false", because the app asks for it (build step P.12b).
 bool twoStepSubcategoryFrom(Map<String, String> env) {
   final value = env['TWO_STEP_SUBCATEGORY']?.trim().toLowerCase() ?? '';
-  if (value.isEmpty || value == 'false') return false;
-  if (value == 'true') return true;
+  if (value.isEmpty || value == 'true') return true;
+  if (value == 'false') return false;
   throw ArgumentError(
     'TWO_STEP_SUBCATEGORY must be "true" or "false" (was "$value").',
   );
@@ -997,10 +890,11 @@ String buildTwoStepReport({
     ..writeln()
     ..writeln(
       withSubcategory
-          ? '- Subcategories: **on**. Step 1 was also asked to name one '
-                'subcategory for each item (build step P.12a); see '
-                '"Subcategories" below.'
-          : '- Subcategories: off. Step 1 sent exactly the app\'s prompt.',
+          ? '- Subcategories: **on**. Step 1 sent exactly the app\'s prompt, '
+                'which also asks for one subcategory for each item (build '
+                'step P.12b); see "Subcategories" below.'
+          : '- Subcategories: off. Step 1 sent its prompt as it was before '
+                'build step P.12b, without the subcategory.',
     )
     ..writeln('- Total runs: `${results.length}`')
     ..writeln('- Generated: ${generatedAt.toUtc().toIso8601String()}')
@@ -1232,8 +1126,7 @@ void _writeSubcategorySection(StringBuffer b, List<TwoStepResult> results) {
     for (final subcategory in promptSubcategoriesFor(category)) {
       final count = items
           .where(
-            (i) =>
-                i.category == category && i.subcategory == subcategory.label,
+            (i) => i.category == category && i.subcategory == subcategory.label,
           )
           .length;
       b.writeln('| $category | ${subcategory.label} | $count |');
@@ -1264,10 +1157,11 @@ void _writeSubcategorySection(StringBuffer b, List<TwoStepResult> results) {
   final seenIn = <String, int>{};
   for (final r in results) {
     for (final item in [...r.issueItems, ...r.issuesNotApplied]) {
-      final key = '${r.fixture.id}\u0000${item.written}\u0000${item.suggestion}';
-      names.putIfAbsent(key, () => {}).add(
-        '${item.category} / ${item.subcategory ?? '(none)'}',
-      );
+      final key =
+          '${r.fixture.id}\u0000${item.written}\u0000${item.suggestion}';
+      names
+          .putIfAbsent(key, () => {})
+          .add('${item.category} / ${item.subcategory ?? '(none)'}');
       seenIn[key] = (seenIn[key] ?? 0) + 1;
     }
   }
@@ -1952,14 +1846,13 @@ void main() {
   });
 
   group('subcategories (build step P.12a)', () {
-    SuggestionItem item(String category, String? subcategory) =>
-        SuggestionItem(
-          written: 'x',
-          suggestion: 'y',
-          category: category,
-          reason: 'r',
-          subcategory: subcategory,
-        );
+    SuggestionItem item(String category, String? subcategory) => SuggestionItem(
+      written: 'x',
+      suggestion: 'y',
+      category: category,
+      reason: 'r',
+      subcategory: subcategory,
+    );
 
     TwoStepResult run(String id, int runIndex, List<SuggestionItem> issues) {
       final fixture = allTwoPassFixtures.firstWhere((f) => f.id == id);
@@ -1980,16 +1873,19 @@ void main() {
       );
     }
 
-    test('the list is the fixed one: eight, three and two, thirteen in all', () {
-      expect(promptSubcategoriesFor('Grammar'), hasLength(8));
-      expect(promptSubcategoriesFor('Spelling'), hasLength(3));
-      expect(promptSubcategoriesFor('Word Choice'), hasLength(2));
-      expect(promptSubcategoriesFor('Natural phrasing'), isEmpty);
-      expect(subcategoryNames, hasLength(13));
-      expect(subcategoryNames.toSet(), {
-        for (final s in PracticeSubcategory.values) s.label,
-      });
-    });
+    test(
+      'the list is the fixed one: eight, three and two, thirteen in all',
+      () {
+        expect(promptSubcategoriesFor('Grammar'), hasLength(8));
+        expect(promptSubcategoriesFor('Spelling'), hasLength(3));
+        expect(promptSubcategoriesFor('Word Choice'), hasLength(2));
+        expect(promptSubcategoriesFor('Natural phrasing'), isEmpty);
+        expect(subcategoryNames, hasLength(13));
+        expect(subcategoryNames.toSet(), {
+          for (final s in PracticeSubcategory.values) s.label,
+        });
+      },
+    );
 
     test('the broad one comes last for Grammar and Spelling', () {
       expect(
@@ -2029,10 +1925,21 @@ void main() {
       expect(restored, twoStepIssuesPromptSpanish);
     });
 
-    test('the app\'s own prompts are not changed by this step', () {
+    test('step 1 without the subcategory, and step 2, are as they were', () {
       expect(issuesStepPrompt, twoStepIssuesPromptSpanish);
       expect(issuesStepPrompt, isNot(contains('subcategory')));
       expect(suggestionsStepPrompt, isNot(contains('subcategory')));
+    });
+
+    test('the prompt with the subcategory is the one the app sends', () {
+      expect(
+        issuesStepSubcategoryPrompt,
+        twoStepIssuesWithSubcategoryPromptSpanish,
+      );
+      expect(
+        subcategoryResponseFormat(issueCategories),
+        twoStepSubcategoryResponseFormat(twoStepIssueCategories),
+      );
     });
 
     test('the reply shape has the fifth field, limited to the list', () {
@@ -2094,9 +2001,12 @@ void main() {
       );
     });
 
-    test('the setting is off unless switched on', () {
-      expect(twoStepSubcategoryFrom({}), isFalse);
-      expect(twoStepSubcategoryFrom({'TWO_STEP_SUBCATEGORY': 'false'}), isFalse);
+    test('the setting is on unless switched off, as in the app', () {
+      expect(twoStepSubcategoryFrom({}), isTrue);
+      expect(
+        twoStepSubcategoryFrom({'TWO_STEP_SUBCATEGORY': 'false'}),
+        isFalse,
+      );
       expect(twoStepSubcategoryFrom({'TWO_STEP_SUBCATEGORY': 'TRUE'}), isTrue);
       expect(
         () => twoStepSubcategoryFrom({'TWO_STEP_SUBCATEGORY': 'yes'}),
@@ -2104,17 +2014,20 @@ void main() {
       );
     });
 
-    test('an ordinary report says subcategories are off and has no section', () {
-      final report = buildTwoStepReport(
-        issuesModel: 'gpt-6-luna',
-        suggestionsModel: 'gpt-6-sol',
-        results: [run(allTwoPassFixtures.first.id, 1, const [])],
-        generatedAt: DateTime.utc(2026, 11, 28),
-      );
+    test(
+      'an ordinary report says subcategories are off and has no section',
+      () {
+        final report = buildTwoStepReport(
+          issuesModel: 'gpt-6-luna',
+          suggestionsModel: 'gpt-6-sol',
+          results: [run(allTwoPassFixtures.first.id, 1, const [])],
+          generatedAt: DateTime.utc(2026, 11, 28),
+        );
 
-      expect(report, contains('Subcategories: off'));
-      expect(report, isNot(contains('## Subcategories')));
-    });
+        expect(report, contains('Subcategories: off'));
+        expect(report, isNot(contains('## Subcategories')));
+      },
+    );
 
     test('the report counts subcategories, lists the ones not as asked and '
         'shows a change named differently between runs', () {
@@ -2157,7 +2070,10 @@ void main() {
 
       expect(report, contains('Subcategories: **on**'));
       expect(report, contains('## Subcategories'));
-      expect(report, contains('under their own category: 4 of 5 (80.0 per cent)'));
+      expect(
+        report,
+        contains('under their own category: 4 of 5 (80.0 per cent)'),
+      );
       expect(report, contains('| Not on the list | 1 |'));
       expect(report, contains('| Spelling | Written accents | 2 |'));
       expect(report, contains('| Grammar | Subjunctive | 1 |'));
@@ -2346,10 +2262,17 @@ void main() {
       final fixtures = twoStepFixturesFrom(environment);
       final runsPerFixture = twoStepRunsPerFixtureFrom(environment);
       final oneCall = twoStepOneCallMode(environment);
-      final withSubcategory = twoStepSubcategoryFrom(environment);
+      // The one-call comparison has no subcategories, so there the setting
+      // counts only when it is given.
+      final subcategoryGiven =
+          environment['TWO_STEP_SUBCATEGORY']?.trim().isNotEmpty ?? false;
+      final withSubcategory =
+          (!oneCall || subcategoryGiven) && twoStepSubcategoryFrom(environment);
       if (oneCall && withSubcategory) {
-        fail('TWO_STEP_SUBCATEGORY works with the two steps, not with '
-            'TWO_STEP_MODE=one.');
+        fail(
+          'TWO_STEP_SUBCATEGORY works with the two steps, not with '
+          'TWO_STEP_MODE=one.',
+        );
       }
       final onePrompt = oneStepPromptFrom(environment);
       final oneModel = _setting(

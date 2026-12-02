@@ -1,5 +1,6 @@
 import 'package:characters/characters.dart';
 
+import '../../practice/domain/practice_subcategory.dart';
 import 'error_category.dart';
 
 class CorrectionItem {
@@ -12,6 +13,7 @@ class CorrectionItem {
     this.endIndex,
     this.correctedStartIndex,
     this.correctedEndIndex,
+    this.subcategory,
   });
 
   final String originalPhrase;
@@ -22,6 +24,13 @@ class CorrectionItem {
   final int? endIndex;
   final int? correctedStartIndex;
   final int? correctedEndIndex;
+
+  /// The point's subcategory, from the fixed list for its category, named
+  /// by the first step of the Spanish check (build step P.12b). It is kept
+  /// with the point in History so that the games' copy can carry it when
+  /// the point is saved; no screen shows it. None for Natural phrasing, for
+  /// Portuguese, and for points checked before this step.
+  final PracticeSubcategory? subcategory;
 
   factory CorrectionItem.fromJson(
     Map<String, Object?> json, {
@@ -38,6 +47,7 @@ class CorrectionItem {
       endIndex: json['end_index'] as int?,
       correctedStartIndex: _optionalInt(json['corrected_start_index']),
       correctedEndIndex: _optionalInt(json['corrected_end_index']),
+      subcategory: _optionalSubcategory(json['subcategory']),
     );
   }
 
@@ -244,6 +254,7 @@ class CorrectionItem {
         'corrected_start_index': correctedStartIndex,
       if (correctedEndIndex != null) 'corrected_end_index': correctedEndIndex,
       'category': category.label,
+      if (subcategory != null) 'subcategory': subcategory!.storedValue,
       'short_explanation': shortExplanation,
     };
   }
@@ -270,6 +281,16 @@ class CorrectionItem {
   // field is absent or not an integer (e.g. an older cached response that
   // predates corrected_start_index/corrected_end_index), rather than throwing.
   static int? _optionalInt(Object? value) => value is int ? value : null;
+
+  // A stored subcategory that is missing or not on the fixed list reads as
+  // none, so an entry in History never fails to open because of it.
+  static PracticeSubcategory? _optionalSubcategory(Object? value) {
+    if (value is! String) return null;
+    for (final subcategory in PracticeSubcategory.values) {
+      if (subcategory.storedValue == value) return subcategory;
+    }
+    return null;
+  }
 
   static bool _containsSpanishCharacters(String value) {
     return RegExp(r'[áéíóúüñÁÉÍÓÚÜÑ¿¡]').hasMatch(value);

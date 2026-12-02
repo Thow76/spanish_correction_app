@@ -86,6 +86,9 @@ class SaveCorrectionUseCase {
         contextText: contextText ?? originalSentence,
         chatId: chatId,
         inputMode: inputMode,
+        // Named by the check (step P.12b); none for a point checked before
+        // that step, for Natural phrasing and for Portuguese.
+        subcategory: correction.subcategory,
       );
     } catch (_) {
       // Nothing to do: the point is in Saved, only the games' copy is

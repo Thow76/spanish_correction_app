@@ -97,6 +97,7 @@ List<CorrectionItem> computeCorrectedRanges(
         endIndex: item.endIndex,
         correctedStartIndex: correctedStart,
         correctedEndIndex: correctedEnd,
+        subcategory: item.subcategory,
       ),
     );
 

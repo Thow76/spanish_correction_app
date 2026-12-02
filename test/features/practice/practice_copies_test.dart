@@ -163,8 +163,37 @@ void main() {
       expect(item.changedAt, savedAt);
     });
 
-    test('the copy starts off the ladder, with no subcategory until the '
-        'check names one (step P.12b)', () async {
+    test('the copy carries the subcategory the check named for the point '
+        '(step P.12b)', () async {
+      await save(
+        correction: const CorrectionItem(
+          originalPhrase: 'de',
+          correctedPhrase: 'en',
+          category: ErrorCategory.grammar,
+          subcategory: PracticeSubcategory.prepositions,
+          shortExplanation: 'pensar en + infinitive',
+          startIndex: 21,
+          endIndex: 23,
+          correctedStartIndex: 21,
+          correctedEndIndex: 23,
+        ),
+        originalSentence: _checkedText,
+        correctedSentence: _suggestedText,
+        language: Language.spanish,
+      );
+
+      final item = (await practiceItems()).single;
+      expect(item.category, 'Grammar');
+      expect(item.subcategory, PracticeSubcategory.prepositions);
+      // Saved itself is unchanged: the saved point has no subcategory.
+      expect(
+        saved.savedCorrections.single.toCorrectionItem().subcategory,
+        isNull,
+      );
+    });
+
+    test('the copy starts off the ladder, and has no subcategory when the '
+        'point was checked before the check named one', () async {
       await save(
         correction: _point,
         originalSentence: _checkedText,
