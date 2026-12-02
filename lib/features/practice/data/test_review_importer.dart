@@ -147,9 +147,12 @@ class TestReviewImporter {
   /// first run is never overwritten.
   ///
   /// [feedbackCsvText] is the text of the Feedback file, or null when there
-  /// is none. A mistake whose Item ID is in it takes its explanation from
-  /// it, unless the Test Review file already gave one. A mistake with no
-  /// match keeps an empty explanation; nothing is guessed.
+  /// is none. A mistake takes its explanation from the Feedback row with
+  /// the same Item ID or, where the Feedback file has no Item ID for it,
+  /// from the row whose wording is the same, letter for letter, as the
+  /// mistake's original text; unless the Test Review file already gave an
+  /// explanation. A mistake with no match keeps an empty explanation;
+  /// nothing is guessed.
   Future<TestReviewImportResult> import(
     String csvText, {
     String? feedbackCsvText,
@@ -159,7 +162,18 @@ class TestReviewImporter {
     final feedback = feedbackCsvText == null
         ? null
         : readFeedbackExplanations(feedbackCsvText);
-    final explanations = feedback?.byItemId ?? const <String, String>{};
+    // Each mistake's explanation from the Feedback file, by Item ID or,
+    // failing that, by the very same wording; null when there is none.
+    String? fromFeedback(TestReviewRow row) {
+      final found = feedback?.explanationFor(
+        itemId: row.itemId,
+        original: row.original,
+      );
+      return found == null
+          ? null
+          : explanationWithoutCorrection(found, row.corrected);
+    }
+
     if (file.problem != null) {
       return TestReviewImportResult(
         imported: 0,
@@ -173,7 +187,7 @@ class TestReviewImporter {
     var imported = 0;
     var alreadyThere = 0;
     final explanationsFound = file.rows
-        .where((row) => explanations.containsKey(row.itemId))
+        .where((row) => fromFeedback(row) != null)
         .length;
     await _database.transaction(() async {
       final existing = {
@@ -200,7 +214,7 @@ class TestReviewImporter {
                 explanation: Value(
                   row.explanation.isNotEmpty
                       ? row.explanation
-                      : explanations[row.itemId] ?? '',
+                      : fromFeedback(row) ?? '',
                 ),
                 category: row.category,
                 subcategory: Value(row.subcategory),

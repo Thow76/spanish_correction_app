@@ -650,25 +650,48 @@ TestReviewFile readTestReview(String csvText) {
 }
 
 /// What was read from a Feedback file: the explanation of each mistake, by
-/// its Item ID.
+/// its Item ID where the file has that column, and by the learner's own
+/// wording.
 class FeedbackExplanations {
-  const FeedbackExplanations(this.byItemId) : problem = null;
+  const FeedbackExplanations({
+    this.byItemId = const {},
+    this.byWording = const {},
+  }) : problem = null;
 
   /// The file could not be used, for the reason given.
   const FeedbackExplanations.unusable(String this.problem)
-    : byItemId = const {};
+    : byItemId = const {},
+      byWording = const {};
 
-  /// Each Item ID that has an explanation, and that explanation.
+  /// Each Item ID that has an explanation, and that explanation. Empty
+  /// when the file has no Item ID column.
   final Map<String, String> byItemId;
+
+  /// Each wording that has an explanation, and that explanation. The
+  /// wording is kept as [_wordingKey] leaves it.
+  final Map<String, String> byWording;
 
   /// Why the file could not be used, or null when it could.
   final String? problem;
+
+  /// The explanation for the mistake with this Item ID and this original
+  /// text, or null when the file has none. The Item ID is tried first.
+  /// The wording counts only when it is the same, letter for letter, as
+  /// the mistake's original text; nothing is matched by likeness.
+  String? explanationFor({required String itemId, required String original}) =>
+      byItemId[itemId] ?? byWording[_wordingKey(original)];
 }
 
-/// The header names the Feedback file's two columns are known by, compared
+/// A wording as it is compared: outer spaces taken off and each run of
+/// spaces made one. Capitals, accents and punctuation all count.
+String _wordingKey(String value) =>
+    value.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// The header names the Feedback file's columns are known by, compared
 /// without regard to capitals or spacing.
 const Map<String, List<String>> feedbackHeaders = {
   'itemId': ['item id'],
+  'wording': ['your wording', 'original phrase', 'original'],
   'explanation': [
     'correction / explanation',
     'correction/explanation',
@@ -679,9 +702,11 @@ const Map<String, List<String>> feedbackHeaders = {
 /// Reads the text of a Feedback CSV file (an export of the Feedback tab of
 /// the old sheet) for the explanation of each mistake.
 ///
-/// The columns are found by their header names. A row with no Item ID or
-/// no explanation is passed over. When an Item ID appears on more than one
-/// row, the first row that has an explanation is the one kept.
+/// The columns are found by their header names. The file needs the
+/// explanation column and at least one column to match on: "Item ID", or
+/// "Your wording". A row with no explanation is passed over. When an Item
+/// ID or a wording appears on more than one row, the first row that has an
+/// explanation is the one kept.
 FeedbackExplanations readFeedbackExplanations(String csvText) {
   final table = parseCsv(csvText);
   if (table.isEmpty || table.first.every((cell) => cell.isEmpty)) {
@@ -699,25 +724,58 @@ FeedbackExplanations readFeedbackExplanations(String csvText) {
   }
 
   final idAt = column('itemId');
+  final wordingAt = column('wording');
   final explanationAt = column('explanation');
-  if (idAt < 0 || explanationAt < 0) {
-    final missing = [
-      if (idAt < 0) '"Item ID"',
-      if (explanationAt < 0) '"Correction / explanation" or "Explanation"',
-    ];
-    return FeedbackExplanations.unusable(
-      'The Feedback file has no column headed ${missing.join(' and none '
-      'headed ')} (capitals do not matter).',
+  if (explanationAt < 0) {
+    return const FeedbackExplanations.unusable(
+      'The Feedback file has no column headed "Correction / explanation" '
+      'or "Explanation" (capitals do not matter).',
+    );
+  }
+  if (idAt < 0 && wordingAt < 0) {
+    return const FeedbackExplanations.unusable(
+      'The Feedback file has no column headed "Item ID" and none headed '
+      '"Your wording" (capitals do not matter), so its explanations cannot '
+      'be matched to the mistakes.',
     );
   }
 
   final byItemId = <String, String>{};
+  final byWording = <String, String>{};
   for (final cells in table.skip(1)) {
-    String cell(int at) => at < cells.length ? cells[at].trim() : '';
-    final itemId = cell(idAt);
+    String cell(int at) => at >= 0 && at < cells.length ? cells[at].trim() : '';
     final explanation = cell(explanationAt);
-    if (itemId.isEmpty || explanation.isEmpty) continue;
-    byItemId.putIfAbsent(itemId, () => explanation);
+    if (explanation.isEmpty) continue;
+    final itemId = cell(idAt);
+    if (itemId.isNotEmpty) byItemId.putIfAbsent(itemId, () => explanation);
+    final wording = _wordingKey(cell(wordingAt));
+    if (wording.isNotEmpty) byWording.putIfAbsent(wording, () => explanation);
   }
-  return FeedbackExplanations(byItemId);
+  return FeedbackExplanations(byItemId: byItemId, byWording: byWording);
+}
+
+/// A Feedback explanation with the correction taken off its front.
+///
+/// The Feedback tab writes the correction and then the explanation in one
+/// cell, as in "lasaña al horno. «Al horno» describes the cooking method."
+/// When the cell opens with [corrected], the mistake's corrected text,
+/// that opening and the full stop after it are removed, so the explanation
+/// does not begin by giving the answer. A cell that does not open with it
+/// is returned as it is. A cell that holds the correction and nothing else
+/// gives an empty explanation.
+String explanationWithoutCorrection(String explanation, String corrected) {
+  final text = explanation.trim();
+  var opening = corrected.trim();
+  while (opening.isNotEmpty && '.!?…'.contains(opening[opening.length - 1])) {
+    opening = opening.substring(0, opening.length - 1).trimRight();
+  }
+  if (opening.isEmpty ||
+      !text.toLowerCase().startsWith(opening.toLowerCase())) {
+    return text;
+  }
+  final rest = text.substring(opening.length);
+  // The correction must end there: the next thing is a sentence end, not
+  // the middle of a longer sentence.
+  if (rest.isNotEmpty && !'.!?…'.contains(rest[0])) return text;
+  return rest.replaceFirst(RegExp(r'^[.!?…\s]+'), '');
 }

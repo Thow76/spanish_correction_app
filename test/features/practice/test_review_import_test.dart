@@ -551,6 +551,58 @@ void main() {
       expect(feedback.byItemId, {'FB-0001': 'the first one'});
     });
 
+    test('without an Item ID column, the explanations are kept by the '
+        'learner\'s own wording', () {
+      final feedback = readFeedbackExplanations(
+        'Date,Language point,Type,Your wording,Correction / explanation,'
+        'Session\n'
+        '2026-01-05,Preposiciones,Error,pienso  de ir,'
+        '"pienso en ir. «Pensar en» lleva «en».",Planes\n'
+        '2026-01-06,Género,Error,el mano,la mano. «Mano» es femenino.,Casa\n'
+        '2026-01-07,Género,Error,el mano,a later row for the same wording,'
+        'Casa\n'
+        '2026-01-08,,No clear errors,,nothing to match this to,Casa',
+      );
+
+      expect(feedback.problem, isNull);
+      expect(feedback.byItemId, isEmpty);
+      expect(
+        feedback.explanationFor(itemId: 'FB-0001', original: ' pienso de ir '),
+        'pienso en ir. «Pensar en» lleva «en».',
+      );
+      // The first row for a wording is the one kept.
+      expect(
+        feedback.explanationFor(itemId: 'FB-0002', original: 'el mano'),
+        'la mano. «Mano» es femenino.',
+      );
+      // Only the very same wording counts: capitals and accents matter.
+      expect(
+        feedback.explanationFor(itemId: 'FB-0003', original: 'El mano'),
+        isNull,
+      );
+      expect(
+        feedback.explanationFor(itemId: 'FB-0004', original: 'el manó'),
+        isNull,
+      );
+    });
+
+    test('an Item ID is tried before the wording', () {
+      final feedback = readFeedbackExplanations(
+        'Item ID,Your wording,Explanation\n'
+        'FB-0001,el mano,by its Item ID\n'
+        ',la problema,by its wording',
+      );
+
+      expect(
+        feedback.explanationFor(itemId: 'FB-0001', original: 'la problema'),
+        'by its Item ID',
+      );
+      expect(
+        feedback.explanationFor(itemId: 'FB-0009', original: 'la problema'),
+        'by its wording',
+      );
+    });
+
     test('a file without the columns is not used, and says why', () {
       final noExplanation = readFeedbackExplanations('Item ID,Date\nFB-1,x');
       expect(noExplanation.byItemId, isEmpty);
@@ -559,8 +611,92 @@ void main() {
       final noId = readFeedbackExplanations('Explanation\nsomething');
       expect(noId.byItemId, isEmpty);
       expect(noId.problem, contains('"Item ID"'));
+      expect(noId.problem, contains('"Your wording"'));
 
       expect(readFeedbackExplanations('').problem, isNotNull);
+    });
+  });
+
+  group('taking the correction off the front of an explanation', () {
+    test('the correction and its full stop go, and the rest is kept', () {
+      expect(
+        explanationWithoutCorrection('la mano. «Mano» es femenino.', 'la mano'),
+        '«Mano» es femenino.',
+      );
+      // Capitals and a full stop on the corrected text do not matter.
+      expect(
+        explanationWithoutCorrection(
+          'Pienso en ir. «Pensar en» lleva «en».',
+          'pienso en ir.',
+        ),
+        '«Pensar en» lleva «en».',
+      );
+    });
+
+    test('an explanation that does not open with the correction is left '
+        'as it is', () {
+      expect(
+        explanationWithoutCorrection('«Mano» es femenino.', 'la mano'),
+        '«Mano» es femenino.',
+      );
+      // The correction is only the start of a longer sentence here.
+      expect(
+        explanationWithoutCorrection('la mano es femenino.', 'la mano'),
+        'la mano es femenino.',
+      );
+      expect(explanationWithoutCorrection('la mano. x', ''), 'la mano. x');
+    });
+
+    test('a cell holding the correction and nothing else gives an empty '
+        'explanation', () {
+      expect(explanationWithoutCorrection('la mano.', 'la mano'), '');
+    });
+  });
+
+  group('explanations matched by wording', () {
+    test('fill each mistake whose original text is the same wording, with '
+        'the correction taken off the front', () async {
+      final database = PracticeDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+
+      final result = await TestReviewImporter(database).import(
+        _file([
+          _row(id: 'FB-0001', original: 'el mano', corrected: 'la mano'),
+          _row(
+            id: 'FB-0002',
+            original: 'pienso de ir',
+            corrected: 'pienso en ir',
+          ),
+          _row(
+            id: 'FB-0003',
+            original: 'soy cansado',
+            corrected: 'estoy cansado',
+          ),
+        ]),
+        feedbackCsvText:
+            'Date,Language point,Type,Your wording,Correction / explanation,'
+            'Session\n'
+            '2026-01-06,Género,Error,el mano,la mano. «Mano» es femenino.,'
+            'Casa\n'
+            '2026-01-05,Preposiciones,Error,pienso de ir,'
+            'Se dice «pensar en».,Planes',
+      );
+
+      final stored = {
+        for (final item in await database.select(database.practiceItems).get())
+          item.id: item.explanation,
+      };
+      expect(stored, {
+        'FB-0001': '«Mano» es femenino.',
+        'FB-0002': 'Se dice «pensar en».',
+        'FB-0003': '',
+      });
+      expect(result.explanationsFound, 2);
+      expect(
+        result.note,
+        '3 mistakes imported from Test Review.\n'
+        'Explanations found in Feedback for 2 of 3 mistakes.',
+      );
     });
   });
 
