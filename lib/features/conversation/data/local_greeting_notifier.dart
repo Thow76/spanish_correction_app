@@ -1,6 +1,8 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../practice/application/practice_reminders.dart';
+import '../../practice/domain/practice_reminder_plan.dart';
 import '../application/greeting_notifications.dart';
 import '../domain/greeting_plan.dart';
 
@@ -11,9 +13,10 @@ import '../domain/greeting_plan.dart';
 /// The app is built for Android. On anything else every method does
 /// nothing, and [isAllowed] answers true so no warning shows.
 ///
-/// Step L.7 (the daily reminder) reuses the package and the permission; it
-/// should share [plugin] rather than make a second one.
-class LocalGreetingNotifier implements GreetingNotifier {
+/// The daily practice reminder (build step L.7) uses this same object, so
+/// the package is set up once and the one permission covers both.
+class LocalGreetingNotifier
+    implements GreetingNotifier, PracticeReminderNotifier {
   LocalGreetingNotifier({FlutterLocalNotificationsPlugin? plugin})
     : plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
@@ -26,7 +29,21 @@ class LocalGreetingNotifier implements GreetingNotifier {
   static const channelDescription =
       'An invitation to chat at the times you set.';
 
+  /// The practice reminder's own group in the phone's settings, so it can
+  /// be silenced without silencing the greetings.
+  static const reminderChannelId = 'practice_reminder';
+  static const reminderChannelName = 'Practice reminder';
+  static const reminderChannelDescription =
+      'A reminder on days when a practice group is ready to play.';
+
+  /// The note a practice reminder carries, so a tap on it can be told from
+  /// a tap on a greeting.
+  static const reminderPayload = 'practice_reminder';
+
   Future<bool>? _ready;
+
+  /// Called when a practice reminder is tapped while the app is running.
+  void Function()? _onReminderTap;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => plugin
       .resolvePlatformSpecificImplementation<
@@ -41,10 +58,17 @@ class LocalGreetingNotifier implements GreetingNotifier {
     }
     await plugin.initialize(
       settings: const InitializationSettings(
-        // The app's own icon. Tapping a notification just opens the app;
-        // step 5.3 makes it open the greeting chat.
+        // The app's own icon.
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
+      // A tap on a practice reminder opens Learn (build step L.7). A tap on
+      // a greeting just opens the app; step 5.3 makes it open the greeting
+      // chat.
+      onDidReceiveNotificationResponse: (response) {
+        if (response.payload == reminderPayload) {
+          _onReminderTap?.call();
+        }
+      },
     );
     return true;
   }();
@@ -89,6 +113,46 @@ class LocalGreetingNotifier implements GreetingNotifier {
       // optional). It still arrives when the phone is resting.
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
+  }
+
+  @override
+  Future<void> scheduleReminder(PlannedPracticeReminder reminder) async {
+    if (!await _start()) {
+      return;
+    }
+    await plugin.zonedSchedule(
+      id: reminder.id,
+      title: practiceReminderTitle,
+      body: practiceReminderLine,
+      payload: reminderPayload,
+      // As for the greetings: the phone's own clock, in universal time.
+      scheduledDate: tz.TZDateTime.from(reminder.when, tz.UTC),
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          reminderChannelId,
+          reminderChannelName,
+          channelDescription: reminderChannelDescription,
+        ),
+      ),
+      // Close to the set time, as for the greetings.
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  @override
+  Future<bool> openedByReminder() async {
+    if (!await _start()) {
+      return false;
+    }
+    final launch = await plugin.getNotificationAppLaunchDetails();
+    return launch != null &&
+        launch.didNotificationLaunchApp &&
+        launch.notificationResponse?.payload == reminderPayload;
+  }
+
+  @override
+  void listenForReminderTaps(void Function() onTap) {
+    _onReminderTap = onTap;
   }
 
   @override

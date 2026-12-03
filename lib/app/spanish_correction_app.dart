@@ -21,7 +21,9 @@ import '../features/introduction/presentation/introduction_screen.dart';
 import '../features/language_selection/language_selection_screen.dart';
 import '../features/navigation/application/new_items_marker.dart';
 import '../features/navigation/presentation/app_shell.dart';
+import '../features/practice/application/guided_practice.dart';
 import '../features/practice/application/practice_copies.dart';
+import '../features/practice/application/practice_reminders.dart';
 import '../features/practice/data/database_practice_copies.dart';
 import '../features/practice/data/practice_database.dart';
 import '../features/practice/data/practice_question_store.dart';
@@ -42,6 +44,7 @@ class SpanishCorrectionApp extends StatefulWidget {
   const SpanishCorrectionApp({
     this.config,
     this.greetingNotifications,
+    this.practiceReminders,
     super.key,
   });
 
@@ -51,6 +54,10 @@ class SpanishCorrectionApp extends StatefulWidget {
   /// The phone's greeting notifications (build step 5.2). Null uses the
   /// phone's own; tests pass a pretend one.
   final GreetingNotifications? greetingNotifications;
+
+  /// The daily practice reminder (build step L.7). Null uses the phone's
+  /// own; tests pass a pretend one.
+  final PracticeReminders? practiceReminders;
 
   @override
   State<SpanishCorrectionApp> createState() => _SpanishCorrectionAppState();
@@ -77,6 +84,10 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
   /// Keeps the phone's greeting notifications in step with the partner
   /// settings (build step 5.2).
   late final GreetingNotifications _greetingNotifications;
+
+  /// Keeps the phone's daily practice reminder in step with its setting
+  /// and with the games' groups (build step L.7).
+  late final PracticeReminders _practiceReminders;
   Language? _selectedLanguage;
   bool _isInitialising = true;
 
@@ -129,9 +140,19 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
       repositoryController: _repositoryController,
     );
     _chatServices = phoneChatServices(config);
+    // The greetings and the practice reminder share the phone's one
+    // notifications object (build steps 5.2 and L.7).
+    final notifier = LocalGreetingNotifier();
     _greetingNotifications =
         widget.greetingNotifications ??
-        GreetingNotifications(notifier: LocalGreetingNotifier());
+        GreetingNotifications(notifier: notifier);
+    final guidedPractice = GuidedPractice(_practiceDatabase);
+    _practiceReminders =
+        widget.practiceReminders ??
+        PracticeReminders(
+          notifier: notifier,
+          readGroups: () => readPracticeGroupTimes(guidedPractice),
+        );
 
     _init();
   }
@@ -163,6 +184,10 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     // from the settings (build step 5.2). Not waited for: it must never
     // hold the app up.
     _greetingNotifications.refresh();
+    // The same for the daily practice reminder (build step L.7). If a tap
+    // on a reminder is what opened the app, this is also where the app
+    // learns of it and shows Learn.
+    _practiceReminders.refresh();
   }
 
   Future<void> _onLanguageSelected(Language lang) async {
@@ -242,6 +267,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
         practiceCopies: _practiceCopies,
         chatServices: _chatServices,
         greetingNotifications: _greetingNotifications,
+        practiceReminders: _practiceReminders,
         language: selectedLanguage,
         onChangeLanguage: () => setState(() => _selectedLanguage = null),
       ),
