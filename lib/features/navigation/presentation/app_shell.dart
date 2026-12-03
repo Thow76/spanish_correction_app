@@ -15,6 +15,7 @@ import '../../conversation/data/chat_microphone_settings_store.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
 import '../../practice/application/practice_copies.dart';
+import '../../practice/data/practice_database.dart';
 import '../../profile/application/profile_repository.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../saved/application/save_correction_use_case.dart';
@@ -35,6 +36,7 @@ class AppShell extends StatefulWidget {
     required this.newItemsMarker,
     required this.profileRepository,
     this.practiceCopies,
+    this.practiceDatabase,
     this.chatServices,
     this.greetingNotifications,
     required this.language,
@@ -58,6 +60,10 @@ class AppShell extends StatefulWidget {
   /// Where the games' copy of each saved point is written (step P.6). None
   /// means no copy is made.
   final PracticeCopies? practiceCopies;
+
+  /// The games' database, for making a Guided group from Learn (step L.2).
+  /// None means Learn does not offer it.
+  final PracticeDatabase? practiceDatabase;
 
   /// What chats need: their store, the partner and the phone's speech
   /// recognition (step 3.4). None means Home lists no chats.
@@ -192,6 +198,7 @@ class _AppShellState extends State<AppShell> {
         correctionService: widget.correctionService,
         walkthroughService: widget.walkthroughService,
         language: widget.language,
+        practiceDatabase: widget.practiceDatabase,
       ),
     ];
 

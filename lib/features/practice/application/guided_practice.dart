@@ -615,7 +615,7 @@ class GuidedPractice {
   // ---------------------------------------------------------------------
 
   void _checkCount(int count) {
-    if (isGuidedGroupSize(count) || count > largestGuidedGroup) return;
+    if (canMakeGroupsFrom(count)) return;
     throw GuidedPracticeRefused(
       'A Guided group holds ${guidedGroupSizes.join(', ')} mistakes, or '
       'more than $largestGuidedGroup split into several groups; $count '
