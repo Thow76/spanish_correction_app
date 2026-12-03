@@ -60,8 +60,17 @@ class FileChatRepository implements ChatRepository {
     }
 
     return _change((state) {
+      // How far the chat has been checked never goes down: the copy being
+      // saved may have been on screen while a check ran (step 4.1).
+      var saved = chat;
+      for (final stored in state.chats) {
+        if (stored.id == chat.id &&
+            stored.checkedTurnCount > chat.checkedTurnCount) {
+          saved = chat.copyWith(checkedTurnCount: stored.checkedTurnCount);
+        }
+      }
       final chats = _newestFirst([
-        chat,
+        saved,
         ...state.chats.where((stored) => stored.id != chat.id),
       ]);
 
@@ -85,6 +94,19 @@ class FileChatRepository implements ChatRepository {
         _ChatStoreState(chats: chats, deleted: deleted),
         ChatSaveResult(stored: true, removed: List.unmodifiable(removed)),
       );
+    });
+  }
+
+  @override
+  Future<void> markChecked(String chatId, int turnCount) {
+    return _change((state) {
+      final chats = [
+        for (final chat in state.chats)
+          chat.id == chatId && turnCount > chat.checkedTurnCount
+              ? chat.copyWith(checkedTurnCount: turnCount)
+              : chat,
+      ];
+      return (_ChatStoreState(chats: chats, deleted: state.deleted), null);
     });
   }
 

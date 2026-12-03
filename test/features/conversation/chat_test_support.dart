@@ -46,9 +46,16 @@ class InMemoryChatRepository implements ChatRepository {
     if (!chat.hasLearnerTurn) {
       return const ChatSaveResult(stored: false);
     }
+    var saved = chat;
+    for (final stored in chats) {
+      if (stored.id == chat.id &&
+          stored.checkedTurnCount > chat.checkedTurnCount) {
+        saved = chat.copyWith(checkedTurnCount: stored.checkedTurnCount);
+      }
+    }
     chats
       ..removeWhere((stored) => stored.id == chat.id)
-      ..add(chat)
+      ..add(saved)
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final removed = <Chat>[];
     while (chats.length > ChatRepository.maxChats) {
@@ -60,6 +67,15 @@ class InMemoryChatRepository implements ChatRepository {
       );
     }
     return ChatSaveResult(stored: true, removed: removed);
+  }
+
+  @override
+  Future<void> markChecked(String chatId, int turnCount) async {
+    for (var i = 0; i < chats.length; i++) {
+      if (chats[i].id == chatId && turnCount > chats[i].checkedTurnCount) {
+        chats[i] = chats[i].copyWith(checkedTurnCount: turnCount);
+      }
+    }
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/enums/language.dart';
 import '../../../core/models/walkthrough_activity.dart';
 import '../../history/domain/correction_submission.dart';
+import '../domain/correction_response.dart';
 import '../../practice/application/practice_copies.dart';
 import '../../saved/domain/saved_correction.dart';
 import 'correction_repository.dart';
@@ -61,6 +62,34 @@ class CorrectionRepositoryController extends ChangeNotifier {
       language: _activeLanguage,
     );
     notifyListeners();
+  }
+
+  /// Adds the check of one sitting to the History card of the chat with
+  /// [chatId], making the card if the chat has none yet (build step 4.1).
+  /// A chat has one card, whatever language History is showing.
+  Future<CorrectionSubmission> addChatSitting({
+    required String chatId,
+    required Language language,
+    required CorrectionResponse sitting,
+    required DateTime at,
+  }) async {
+    CorrectionSubmission? card;
+    for (final stored in await _repository.getRecentSubmissions()) {
+      if (stored.chatId == chatId) {
+        card = stored;
+        break;
+      }
+    }
+    final next = card == null || card.sittings.isEmpty
+        ? CorrectionSubmission.ofChat(
+            chatId: chatId,
+            language: language,
+            sittings: [sitting],
+            createdAt: at,
+          )
+        : card.withSitting(sitting, at: at);
+    await addSubmission(next);
+    return next;
   }
 
   Future<void> removeSubmission(String id) async {
