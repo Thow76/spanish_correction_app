@@ -52,6 +52,20 @@ const int finalRoundRank = consolidationRank;
 /// Whether a Guided group may be made with [size] mistakes.
 bool isGuidedGroupSize(int size) => guidedGroupSizes.contains(size);
 
+/// Whether [count] mistakes can be made into Guided groups: 5, 10 or 15
+/// make one group, and more than 15 are split ([suggestedSplit]).
+bool canMakeGroupsFrom(int count) =>
+    isGuidedGroupSize(count) || count > largestGuidedGroup;
+
+/// The counts the learner can choose from when [waiting] mistakes are there
+/// to draw on: each of 5, 10 and 15 that [waiting] can fill and, when more
+/// than 15 are waiting, all of them, to be split.
+List<int> groupCountsOnOffer(int waiting) => [
+  for (final size in guidedGroupSizes)
+    if (size <= waiting) size,
+  if (waiting > largestGuidedGroup) waiting,
+];
+
 /// The suggested sizes of the groups for [count] mistakes.
 ///
 /// Up to 15 mistakes make one group. More than 15 make as many groups as

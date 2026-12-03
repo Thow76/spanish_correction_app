@@ -6,8 +6,10 @@ import '../../../shared/design/app_spacing.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../corrections/application/correction_repository_controller.dart';
 import '../../corrections/application/correction_service.dart';
+import '../../practice/data/practice_database.dart';
 import '../../write/application/transcription_service.dart';
 import 'game_session_builder_screen.dart';
+import 'make_group_screen.dart';
 import 'widgets/game_tile.dart';
 
 class LearnScreen extends StatelessWidget {
@@ -17,6 +19,7 @@ class LearnScreen extends StatelessWidget {
     required this.correctionService,
     required this.walkthroughService,
     required this.language,
+    this.practiceDatabase,
     super.key,
   });
 
@@ -25,6 +28,10 @@ class LearnScreen extends StatelessWidget {
   final CorrectionService correctionService;
   final WalkthroughService walkthroughService;
   final Language language;
+
+  /// The games' database (step P.5). With it, and for Spanish, Learn shows
+  /// the "Make a group" entry (step L.2). None means the entry is left out.
+  final PracticeDatabase? practiceDatabase;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +49,25 @@ class LearnScreen extends StatelessWidget {
             children: [
               const AppHeader(title: 'Aprender'),
               const SizedBox(height: AppSpacing.xl),
+              // Until the games' start screen is built (step L.1), making a
+              // Guided group is reached from here (step L.2).
+              if (practiceDatabase != null && language == Language.spanish) ...[
+                GameTile(
+                  key: const ValueKey('learn-make-group'),
+                  title: 'Make a group',
+                  description: 'Choose saved mistakes to practise together.',
+                  icon: Icons.playlist_add,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => MakeGroupScreen(
+                        database: practiceDatabase!,
+                        language: language,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               GameTile(
                 title: switch (language) {
                   Language.spanish => 'Traducir frases',

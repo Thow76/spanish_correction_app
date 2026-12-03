@@ -240,6 +240,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
         newItemsMarker: _newItemsMarker,
         profileRepository: _profileRepository,
         practiceCopies: _practiceCopies,
+        practiceDatabase: _practiceDatabase,
         chatServices: _chatServices,
         greetingNotifications: _greetingNotifications,
         language: selectedLanguage,

@@ -45,6 +45,30 @@ void main() {
     });
   });
 
+  group('what the Make a group screen may offer', () {
+    test('5, 10, 15 and anything above 15 can be made into groups', () {
+      for (final count in [5, 10, 15, 16, 22, 40]) {
+        expect(canMakeGroupsFrom(count), isTrue, reason: '$count');
+      }
+      for (final count in [0, 1, 4, 6, 9, 11, 14]) {
+        expect(canMakeGroupsFrom(count), isFalse, reason: '$count');
+      }
+    });
+
+    test('only the sizes the waiting mistakes can fill are offered', () {
+      expect(groupCountsOnOffer(0), isEmpty);
+      expect(groupCountsOnOffer(4), isEmpty);
+      expect(groupCountsOnOffer(5), [5]);
+      expect(groupCountsOnOffer(12), [5, 10]);
+      expect(groupCountsOnOffer(15), [5, 10, 15]);
+    });
+
+    test('with more than 15 waiting, all of them are offered as well', () {
+      expect(groupCountsOnOffer(16), [5, 10, 15, 16]);
+      expect(groupCountsOnOffer(22), [5, 10, 15, 22]);
+    });
+  });
+
   group('one kind or mixed', () {
     test('a suggested group starts as one kind for stages 1 to 3', () {
       expect([1, 2, 3].map(startsAsOneKind), everyElement(isTrue));
