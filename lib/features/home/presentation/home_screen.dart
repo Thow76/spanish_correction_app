@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ChatConversation(
           repository: services.repository,
           partner: services.partner,
+          sittingCheck: services.sittingCheck,
           now: services.now,
         ).newChat(widget.language);
     await Navigator.of(context).push(

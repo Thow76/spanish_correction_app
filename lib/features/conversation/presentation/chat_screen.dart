@@ -24,6 +24,11 @@ const untitledChatTitle = 'Nuevo chat';
 /// speaking, by the setting "Show my words as I speak"). There is no "New
 /// question" control: the learner just asks the partner.
 ///
+/// When a sitting ends (the partner's goodbye, the size limit, or the
+/// learner leaving), the learner's messages since the last check go
+/// through the check, behind the chat, and the results are added to the
+/// chat's History card (build step 4.1).
+///
 /// The endings (the soft goodbye's count and the size limit) are step 3.5.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({required this.chat, required this.services, super.key});
@@ -46,6 +51,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late final ChatConversation _conversation = ChatConversation(
     repository: widget.services.repository,
     partner: widget.services.partner,
+    sittingCheck: widget.services.sittingCheck,
     now: widget.services.now,
   );
   late Chat _chat = widget.chat;
@@ -101,6 +107,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    // Leaving the chat ends a sitting (build step 4.1).
+    _conversation.learnerLeft(_chat);
     _speechRound++;
     if (_micBusy) {
       widget.services.speech.stop();
@@ -166,6 +174,9 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     try {
       _show(await _conversation.addPartnerReply(_chat));
+      // The goodbye, or the sign-off at the size limit, ends a sitting
+      // (build step 4.1). The check runs behind the chat.
+      _conversation.checkIfSittingEnded(_chat);
       _show(await _conversation.addTitleIfMissing(_chat));
     } catch (_) {
       _replyFailed = true;

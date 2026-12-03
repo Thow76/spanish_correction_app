@@ -1,21 +1,27 @@
 import '../data/partner_client.dart';
 import 'chat_repository.dart';
 import 'live_speech.dart';
+import 'sitting_check.dart';
 
-/// The three things a chat needs (build step 3.4): where chats are kept,
-/// the partner who replies, and the phone's speech recognition. Handed to
-/// Home and the chat view together.
+/// What a chat needs (build steps 3.4 and 4.1): where chats are kept, the
+/// partner who replies, the chat microphone, and the check after each
+/// sitting. Handed to Home and the chat view together.
 class ChatServices {
   const ChatServices({
     required this.repository,
     required this.partner,
     required this.speech,
+    this.sittingCheck,
     this.now = DateTime.now,
   });
 
   final ChatRepository repository;
   final PartnerClient partner;
   final LiveSpeech speech;
+
+  /// The check after each sitting (build step 4.1), or null where chats
+  /// are not checked, as in most tests.
+  final SittingCheck? sittingCheck;
 
   /// The clock. Tests give a fixed one.
   final DateTime Function() now;

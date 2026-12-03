@@ -115,16 +115,21 @@ class FileCorrectionRepository implements CorrectionRepository {
     CorrectionSubmission card,
     List<SavedCorrection> saved,
   ) {
-    final text = card.response.originalText.trim();
-    for (final point in saved) {
-      if (point.language != card.language ||
-          point.originalSentence.trim() != text) {
-        continue;
-      }
-      for (final item in card.response.corrections) {
-        if (item.originalPhrase == point.originalPhrase &&
-            item.correctedPhrase == point.correctedPhrase) {
-          return true;
+    // A chat's card holds one check per sitting, and a point saved from
+    // it carries the text of its own sitting (step 4.1).
+    final checks = card.sittings.isEmpty ? [card.response] : card.sittings;
+    for (final check in checks) {
+      final text = check.originalText.trim();
+      for (final point in saved) {
+        if (point.language != card.language ||
+            point.originalSentence.trim() != text) {
+          continue;
+        }
+        for (final item in check.corrections) {
+          if (item.originalPhrase == point.originalPhrase &&
+              item.correctedPhrase == point.correctedPhrase) {
+            return true;
+          }
         }
       }
     }

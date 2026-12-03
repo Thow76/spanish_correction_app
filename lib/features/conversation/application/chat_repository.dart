@@ -42,6 +42,14 @@ abstract interface class ChatRepository {
   /// longest without a change are deleted and returned in the result.
   Future<ChatSaveResult> saveChat(Chat chat);
 
+  /// Records that the first [turnCount] messages of the chat with this id
+  /// have been through the check after a sitting (build step 4.1). The
+  /// chat's place in the Home list does not change. Does nothing if the
+  /// chat is no longer stored. The count never goes down, and [saveChat]
+  /// never lowers it either, so a copy of the chat held on screen while
+  /// the check ran cannot undo it.
+  Future<void> markChecked(String chatId, int turnCount);
+
   /// The records of the most recently deleted chats, newest deletion first.
   Future<List<DeletedChatSummary>> getDeletedChatSummaries({
     Language? language,

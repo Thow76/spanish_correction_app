@@ -122,8 +122,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
       final group = !submission.createdAt.isBefore(startOfToday)
           ? _HistoryGroup.today
           : !submission.createdAt.isBefore(startOfWeek)
-              ? _HistoryGroup.thisWeek
-              : _HistoryGroup.older;
+          ? _HistoryGroup.thisWeek
+          : _HistoryGroup.older;
       grouped.putIfAbsent(group, () => []).add(submission);
     }
 
@@ -141,11 +141,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
             response: submission.response,
             onSaveCorrection: (correction) async {
               try {
+                // On a chat's card the point is saved with the text of
+                // its own sitting, not of the whole chat (step 4.1).
+                final source = submission.sourceOf(correction);
                 await widget.saveCorrectionUseCase(
-                  correction: correction,
-                  originalSentence: submission.response.originalText,
-                  correctedSentence: submission.response.correctedText,
+                  correction: source.point,
+                  originalSentence: source.check.originalText,
+                  correctedSentence: source.check.correctedText,
                   language: submission.language,
+                  chatId: submission.chatId,
                 );
                 if (!context.mounted) {
                   return;
@@ -214,15 +218,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Entry deleted')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Entry deleted')));
     } catch (_) {
       if (!mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to delete entry. Please try again.')),
+        const SnackBar(
+          content: Text('Unable to delete entry. Please try again.'),
+        ),
       );
     }
   }

@@ -259,6 +259,28 @@ class CorrectionItem {
     };
   }
 
+  /// The same point with its positions moved along: by [original] in the
+  /// text as written and by [suggested] in the suggested version. A
+  /// position that is not known stays unknown. Used when the sittings of a
+  /// chat are shown as one text (build step 4.1).
+  CorrectionItem movedBy({required int original, required int suggested}) {
+    return CorrectionItem(
+      originalPhrase: originalPhrase,
+      correctedPhrase: correctedPhrase,
+      category: category,
+      shortExplanation: shortExplanation,
+      startIndex: startIndex == null ? null : startIndex! + original,
+      endIndex: endIndex == null ? null : endIndex! + original,
+      correctedStartIndex: correctedStartIndex == null
+          ? null
+          : correctedStartIndex! + suggested,
+      correctedEndIndex: correctedEndIndex == null
+          ? null
+          : correctedEndIndex! + suggested,
+      subcategory: subcategory,
+    );
+  }
+
   bool get isInsertion =>
       startIndex != null && endIndex != null && startIndex == endIndex;
 

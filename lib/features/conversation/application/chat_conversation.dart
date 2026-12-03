@@ -3,6 +3,7 @@ import '../../corrections/domain/correction_input_mode.dart';
 import '../data/partner_client.dart';
 import '../domain/chat.dart';
 import 'chat_repository.dart';
+import 'sitting_check.dart';
 
 /// What happens in a chat when the learner sends a message (build step
 /// 3.4): the message is stored, the partner replies, the chat gets its
@@ -15,13 +16,19 @@ class ChatConversation {
   ChatConversation({
     required ChatRepository repository,
     required PartnerClient partner,
+    SittingCheck? sittingCheck,
     DateTime Function() now = DateTime.now,
   }) : _repository = repository,
        _partner = partner,
+       _sittingCheck = sittingCheck,
        _now = now;
 
   final ChatRepository _repository;
   final PartnerClient _partner;
+
+  /// The check after each sitting (build step 4.1), or null where chats
+  /// are not checked.
+  final SittingCheck? _sittingCheck;
   final DateTime Function() _now;
 
   /// The summaries still being written for chats that were pushed off
@@ -41,8 +48,10 @@ class ChatConversation {
 
   /// Adds the learner's message to [chat] and stores the chat.
   ///
-  /// If this is a sixth chat, the oldest is deleted without asking, and
-  /// the partner is asked for its summary in the background.
+  /// If this is a sixth chat, the oldest is deleted without asking. In the
+  /// background, any of its messages not yet checked go through the check
+  /// after a sitting (its History card stays), and the partner is asked
+  /// for its summary.
   Future<Chat> addLearnerMessage(
     Chat chat,
     String text, {
@@ -53,6 +62,9 @@ class ChatConversation {
     );
     final result = await _repository.saveChat(next);
     if (result.removed.isNotEmpty) {
+      for (final gone in result.removed) {
+        _sittingCheck?.run(gone);
+      }
       summaries = _summarise(result.removed);
     }
     return next;
@@ -76,6 +88,23 @@ class ChatConversation {
     final next = chat.withTurn(ChatTurn.partner(text: reply, sentAt: _now()));
     await _repository.saveChat(next);
     return next;
+  }
+
+  /// Starts the check after a sitting if the partner's newest reply in
+  /// [chat] ended one: the soft goodbye, or the sign-off at the size
+  /// limit. Nothing waits for it.
+  void checkIfSittingEnded(Chat chat) {
+    if (SittingCheck.replyEndsSitting(chat)) {
+      _sittingCheck?.run(chat);
+    }
+  }
+
+  /// The learner has left [chat], which ends a sitting: starts the check
+  /// of anything not yet checked. Nothing waits for it.
+  void learnerLeft(Chat chat) {
+    if (chat.hasLearnerTurn) {
+      _sittingCheck?.run(chat);
+    }
   }
 
   /// Gives [chat] its title, written by the partner from the first

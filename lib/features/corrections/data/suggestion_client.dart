@@ -195,9 +195,15 @@ class SuggestionClient {
   final String issuesModel;
   final String suggestionsModel;
 
+  ///
+  /// [spokenParts] is for a text that is partly spoken, as a chat sitting
+  /// can be (build step 4.1): each entry is the start and end, as positions
+  /// in [text], of a part the learner spoke. A Spelling item that starts
+  /// in one of them is left out, exactly as for a wholly spoken text.
   Future<SuggestionCheckResult> check(
     String text, {
     CorrectionInputMode inputMode = CorrectionInputMode.typed,
+    List<(int start, int end)> spokenParts = const [],
   }) async {
     final issuesReply = await _call(
       model: issuesModel,
@@ -208,11 +214,18 @@ class SuggestionClient {
       stageLabel: 'suggestion_check_issues',
       responseFormat: twoStepSubcategoryResponseFormat(twoStepIssueCategories),
     );
-    final issueEdits = placeSuggestionEdits(
-      text,
-      parseSuggestionStepReply(issuesReply),
-      issueCategoriesFor(inputMode),
-    );
+    final issueEdits = [
+      for (final edit in placeSuggestionEdits(
+        text,
+        parseSuggestionStepReply(issuesReply),
+        issueCategoriesFor(inputMode),
+      ))
+        if (!(edit.category == ErrorCategory.spelling &&
+            spokenParts.any(
+              (part) => edit.start >= part.$1 && edit.start < part.$2,
+            )))
+          edit,
+    ];
     final textAfterIssues = applySuggestionEdits(text, issueEdits);
 
     final suggestionsReply = await _call(

@@ -128,7 +128,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     _newItemsMarker = NewItemsMarker(
       repositoryController: _repositoryController,
     );
-    _chatServices = phoneChatServices(config);
+    _chatServices = phoneChatServices(config, history: _repositoryController);
     _greetingNotifications =
         widget.greetingNotifications ??
         GreetingNotifications(notifier: LocalGreetingNotifier());
