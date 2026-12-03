@@ -14,6 +14,8 @@ import '../../conversation/application/greeting_notifications.dart';
 import '../../conversation/data/chat_microphone_settings_store.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
+import '../../practice/application/practice_reminders.dart';
+import '../../practice/presentation/practice_reminder_settings_screen.dart';
 import '../../practice/application/practice_copies.dart';
 import '../../practice/data/practice_database.dart';
 import '../../profile/application/profile_repository.dart';
@@ -39,6 +41,7 @@ class AppShell extends StatefulWidget {
     this.practiceDatabase,
     this.chatServices,
     this.greetingNotifications,
+    this.practiceReminders,
     required this.language,
     required this.onChangeLanguage,
     super.key,
@@ -72,6 +75,11 @@ class AppShell extends StatefulWidget {
   /// Sets the phone's greeting notifications when the partner settings
   /// change (step 5.2). None means no notifications are set.
   final GreetingNotifications? greetingNotifications;
+
+  /// The daily practice reminder (step L.7): its setting is reached from
+  /// the settings sheet, and a tap on a reminder brings the bar to Learn.
+  /// None means there is no reminder.
+  final PracticeReminders? practiceReminders;
   final Language language;
   final VoidCallback onChangeLanguage;
 
@@ -80,6 +88,9 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  /// Learn's place in the bottom bar.
+  static const _learnIndex = 3;
+
   int _selectedIndex = 0;
   bool _skipLanguageSelection = false;
 
@@ -92,6 +103,16 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     _loadSettings();
     widget.newItemsMarker.addListener(_onMarkerChanged);
+    // A tap on a practice reminder opens Learn (step L.7): straight away if
+    // the tap is what opened the app, otherwise when it comes.
+    final learnWanted = widget.practiceReminders?.learnWanted;
+    if (learnWanted != null) {
+      if (learnWanted.value) {
+        learnWanted.value = false;
+        _selectedIndex = _learnIndex;
+      }
+      learnWanted.addListener(_onLearnWanted);
+    }
     // Load History and Saved for this language, so the dot is right as soon
     // as the app opens, before either tab has been visited.
     widget.repositoryController.setActiveLanguage(widget.language);
@@ -104,7 +125,22 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     widget.newItemsMarker.removeListener(_onMarkerChanged);
+    widget.practiceReminders?.learnWanted.removeListener(_onLearnWanted);
     super.dispose();
+  }
+
+  /// A practice reminder was tapped: close any page opened over the bar
+  /// and show Learn.
+  void _onLearnWanted() {
+    final learnWanted = widget.practiceReminders?.learnWanted;
+    if (learnWanted == null || !learnWanted.value || !mounted) return;
+    learnWanted.value = false;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() => _selectedIndex = _learnIndex);
+    widget.newItemsMarker.setOpenTab(
+      _markedTabAt(_learnIndex),
+      widget.language,
+    );
   }
 
   void _onMarkerChanged() {
@@ -369,6 +405,34 @@ class _AppShellState extends State<AppShell> {
                           MaterialPageRoute<void>(
                             builder: (_) => PartnerSettingsScreen(
                               notifications: widget.greetingNotifications,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  // The daily practice reminder (decision G12; step L.7),
+                  // for Spanish only, as the games are for now.
+                  if (_hasHome && widget.practiceReminders != null)
+                    ListTile(
+                      key: const ValueKey('settings-practice-reminder'),
+                      title: const Text(
+                        'Practice reminder',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.textSecondary,
+                      ),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(this.context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PracticeReminderSettingsScreen(
+                              reminders: widget.practiceReminders,
                             ),
                           ),
                         );
