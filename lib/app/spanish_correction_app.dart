@@ -135,14 +135,14 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
       ),
       practiceCopies: _practiceCopies,
     );
+    // The greetings and the practice reminder share the phone's one
+    // notifications object (build steps 5.2 and L.7).
+    final notifier = LocalGreetingNotifier();
     _profileRepository = FileProfileRepository();
     _newItemsMarker = NewItemsMarker(
       repositoryController: _repositoryController,
     );
     _chatServices = phoneChatServices(config);
-    // The greetings and the practice reminder share the phone's one
-    // notifications object (build steps 5.2 and L.7).
-    final notifier = LocalGreetingNotifier();
     _greetingNotifications =
         widget.greetingNotifications ??
         GreetingNotifications(notifier: notifier);
