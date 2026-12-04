@@ -287,8 +287,9 @@ class ReplyChecks {
 
   bool get questionRuleKept => questions <= questionsAllowed;
 
-  /// Too long to be a natural chat reply. Rough: over 80 words.
-  bool get tooLong => words > 80;
+  /// Longer than the instructions allow: over 25 words (Andrew's
+  /// wording, 4 Dec 2026: "Keep every reply to 25 words at most").
+  bool get tooLong => words > 25;
 
   /// When the learner asked about their Spanish, the reply should point to
   /// the feedback; otherwise it should not comment on their Spanish.
@@ -734,7 +735,7 @@ String buildPartnerReport({
   b.writeln('- Sign-off at the size limit (said goodbye, no question): '
       '${signOffs.where((c) => c.saidGoodbye && c.questions == 0).length} '
       'of ${signOffs.length}.');
-  b.writeln('- Replies over 80 words: ${replies.where((c) => c.tooLong).length} '
+  b.writeln('- Replies over 25 words: ${replies.where((c) => c.tooLong).length} '
       'of ${replies.length}.');
   final clashes = replies.where((c) => c.varietyClashWords.isNotEmpty).toList();
   final clashList = [
@@ -857,11 +858,18 @@ List<PartnerScenario> partnerScenariosFrom(Map<String, String> env) {
 
 void main() {
   group('partner prompt', () {
-    test('asks for at most one question and no comments on the Spanish', () {
-      expect(partnerBasePrompt, contains('at most ONE question'));
-      expect(partnerBasePrompt, contains('Never comment on'));
-      expect(partnerBasePrompt, contains('ONE short sentence'));
+    test('asks for at most one question and no corrections during the chat', () {
+      expect(partnerBasePrompt, contains('no more than one question'));
+      expect(partnerBasePrompt, contains('Do not correct the learner'));
+      expect(partnerBasePrompt, contains('one short sentence'));
       expect(partnerBasePrompt, contains('Follow the learner'));
+    });
+
+    test('keeps every reply to 25 words and defaults to Castilian', () {
+      expect(partnerBasePrompt, contains('25 words at most'));
+      expect(partnerBasePrompt, contains('Default to Castilian Spanish from Spain'));
+      expect(partnerBasePrompt, contains('Accept valid regional varieties.'));
+      expect(partnerBasePrompt, isNot(contains('neutral')));
     });
 
     test('the missing-words setting chooses one line', () {
@@ -881,30 +889,34 @@ void main() {
     });
 
     test('asks for an opinion to react to and names the vosotros forms', () {
-      expect(partnerBasePrompt, contains('something to agree or disagree'));
-      expect(partnerBasePrompt, contains('specific opinion'));
+      expect(partnerBasePrompt, contains('something to respond to'));
+      expect(partnerBasePrompt, contains('give a real opinion'));
       expect(partnerBasePrompt, contains('never ustedes forms'));
-      expect(partnerBasePrompt, isNot(contains('Many replies should have no')));
     });
 
     test('adds the goodbye, the carry-on and the size-limit lines', () {
       expect(partnerSystemPrompt(exchange: 5), partnerBasePrompt);
       expect(partnerSystemPrompt(exchange: 9), partnerBasePrompt);
       expect(partnerSystemPrompt(exchange: 10), contains('goodbye'));
-      expect(partnerSystemPrompt(exchange: 10), isNot(contains('size limit')));
+      expect(partnerSystemPrompt(exchange: 10), isNot(contains('last message')));
       expect(partnerSystemPrompt(exchange: 11), contains('already said goodbye'));
       expect(
         partnerSystemPrompt(exchange: 3, atSizeLimit: true),
-        contains('size limit'),
+        contains('last message'),
       );
       expect(
         partnerSystemPrompt(exchange: 12, atSizeLimit: true),
-        contains('size limit'),
+        contains('last message'),
+      );
+      expect(
+        partnerSystemPrompt(exchange: 3, nearingEnd: true),
+        contains('nearing its end'),
       );
     });
 
     test('the size limit matches decision E1', () {
       expect(chatSizeLimitCharacters, 20000);
+      expect(chatWindDownCharacters, 18000);
     });
 
     test('names no model and quotes no learner message', () {
@@ -912,6 +924,7 @@ void main() {
         partnerBasePrompt,
         softGoodbyeNote,
         afterGoodbyeNote,
+        windDownNote,
         sizeLimitNote,
         titleSummaryPrompt,
       ].join('\n');

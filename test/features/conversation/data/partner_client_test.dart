@@ -172,6 +172,39 @@ void main() {
       expect(calls.single.systemPrompt, partnerBasePrompt + sizeLimitNote);
     });
 
+    test(
+      'near the end the partner is told to draw the chat together',
+      () async {
+        final (client, calls) = _partner('Qué bien.');
+
+        await client.reply(_chat(4), nearingEnd: true);
+
+        expect(calls.single.systemPrompt, partnerBasePrompt + windDownNote);
+      },
+    );
+
+    test('the soft goodbye wins over the wind-down, and after the goodbye '
+        'both lines go', () async {
+      final (client, calls) = _partner('Vale.');
+
+      await client.reply(_chat(softGoodbyeExchange), nearingEnd: true);
+      await client.reply(_chat(softGoodbyeExchange + 1), nearingEnd: true);
+
+      expect(calls[0].systemPrompt, partnerBasePrompt + softGoodbyeNote);
+      expect(
+        calls[1].systemPrompt,
+        partnerBasePrompt + afterGoodbyeNote + windDownNote,
+      );
+    });
+
+    test('the size limit wins over the wind-down', () async {
+      final (client, calls) = _partner('Ha sido un placer.');
+
+      await client.reply(_chat(4), atSizeLimit: true, nearingEnd: true);
+
+      expect(calls.single.systemPrompt, partnerBasePrompt + sizeLimitNote);
+    });
+
     test('needs the newest message to be the learner\'s', () async {
       final (client, calls) = _partner('Hola');
 
@@ -332,9 +365,50 @@ void main() {
   });
 
   group('the instructions', () {
-    test('ask for one question at most and no comments on the Spanish', () {
-      expect(partnerBasePrompt, contains('at most ONE question'));
-      expect(partnerBasePrompt, contains('Never comment on, correct'));
+    test('ask for one question at most and no corrections during the chat', () {
+      expect(partnerBasePrompt, contains('no more than one question'));
+      expect(partnerBasePrompt, contains('Do not correct the learner'));
+    });
+
+    test('are Andrew\'s companion wording, 25 words at most, Castilian by '
+        'default (4 Dec 2026)', () {
+      expect(
+        partnerBasePrompt,
+        startsWith('Act as the learner\'s Spanish conversational companion.'),
+      );
+      expect(
+        partnerBasePrompt,
+        contains('25 words at most, including goodbyes'),
+      );
+      expect(
+        partnerBasePrompt,
+        contains(
+          'Default to Castilian Spanish from Spain, using normal, broadly '
+          'understandable language and short sentences. Accept valid '
+          'regional varieties.',
+        ),
+      );
+      expect(partnerBasePrompt, isNot(contains('neutral, widely understood')));
+      // Kept: the learner's own forms, misheard speech, earlier chats, and
+      // the missing-words line.
+      expect(partnerBasePrompt, contains('never ustedes forms'));
+      expect(partnerBasePrompt, contains('"ordenador" or'));
+      expect(partnerBasePrompt, contains('looks misheard'));
+      expect(partnerBasePrompt, contains('El otro día me contaste que'));
+      expect(partnerBasePrompt, contains(missingWordsOnLine));
+    });
+
+    test('the soft goodbye and the sign-off are Andrew\'s wording', () {
+      expect(softGoodbyeNote, contains('25 words at most'));
+      expect(softGoodbyeNote, contains('without a question or an invitation'));
+      expect(sizeLimitNote, contains('This is your last message'));
+      expect(sizeLimitNote, contains('25 words at most'));
+      expect(sizeLimitNote, contains('Ask no question.'));
+      expect(
+        sizeLimitNote,
+        contains('don\'t mention limits, the app or starting a new chat'),
+      );
+      expect(windDownNote, contains('The chat is nearing its end.'));
     });
 
     test('the soft goodbye comes at the tenth message', () {

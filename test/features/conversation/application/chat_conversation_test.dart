@@ -272,14 +272,14 @@ void main() {
     expect(ChatConversation.atSizeLimit(chatOf(15000, 9000)), isTrue);
   });
 
-  test('one character short of the limit, the partner replies as usual and '
-      'the chat stays open', () async {
+  test('one character short of the limit, the partner replies (winding '
+      'down) and the chat stays open', () async {
     final chat = await exchange(
       conversation.newChat(Language.spanish),
       'a' * (chatSizeLimitCharacters - 1),
     );
 
-    expect(partner.replyPrompts.single, partnerBasePrompt);
+    expect(partner.replyPrompts.single, partnerBasePrompt + windDownNote);
     expect(chat.hasEnded, isFalse);
   });
 
@@ -338,6 +338,44 @@ void main() {
     final chat = await conversation.addPartnerReply(sent);
 
     expect(partner.replyPrompts.single, partnerBasePrompt + sizeLimitNote);
+    expect(chat.hasEnded, isTrue);
+  });
+
+  test('the wind-down line goes out only between 18,000 and 20,000 '
+      'characters', () async {
+    expect(chatWindDownCharacters, 18000);
+    final start = conversation.newChat(Language.spanish);
+    Chat sized(int characters) =>
+        start.withTurn(ChatTurn.learner(text: 'a' * characters, sentAt: now));
+    expect(ChatConversation.nearingEnd(sized(17999)), isFalse);
+    expect(ChatConversation.nearingEnd(sized(18000)), isTrue);
+    expect(ChatConversation.nearingEnd(sized(19999)), isTrue);
+    expect(ChatConversation.nearingEnd(sized(20000)), isFalse);
+
+    // Short of 18,000: no wind-down.
+    var chat = await exchange(
+      conversation.newChat(Language.spanish),
+      'a' * (chatWindDownCharacters - 1),
+    );
+    expect(partner.replyPrompts.last, partnerBasePrompt);
+
+    // At 18,000 or more, short of the limit: the wind-down line.
+    chat = await exchange(chat, 'Hola.');
+    expect(partner.replyPrompts.last, partnerBasePrompt + windDownNote);
+    expect(chat.hasEnded, isFalse);
+
+    // Still short of the limit: the wind-down line again.
+    chat = await exchange(chat, 'b' * 500);
+    expect(partner.replyPrompts.last, partnerBasePrompt + windDownNote);
+    expect(chat.hasEnded, isFalse);
+
+    // At the limit: the new sign-off, not the wind-down.
+    chat = await exchange(
+      chat,
+      'c' * (chatSizeLimitCharacters - chat.characterCount),
+    );
+    expect(partner.replyPrompts.last, partnerBasePrompt + sizeLimitNote);
+    expect(partner.replyPrompts.last, isNot(contains(windDownNote)));
     expect(chat.hasEnded, isTrue);
   });
 

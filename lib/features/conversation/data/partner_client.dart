@@ -75,11 +75,14 @@ class PartnerClient {
   /// The instructions change with where the chat has got to: at the
   /// learner's tenth message the partner says its soft goodbye, after that
   /// it answers briefly and asks nothing, and with [atSizeLimit] it signs
-  /// off for good (decisions B3 and E1). [missingWords] is the learner's
-  /// setting for whether the partner supplies a word they ask for.
+  /// off for good (decisions B3 and E1). With [nearingEnd] the chat is
+  /// close to its size limit and the partner starts drawing it together.
+  /// [missingWords] is the learner's setting for whether the partner
+  /// supplies a word they ask for.
   Future<String> reply(
     List<PartnerMessage> chat, {
     bool atSizeLimit = false,
+    bool nearingEnd = false,
     bool missingWords = true,
   }) async {
     if (chat.isEmpty || !chat.last.fromLearner) {
@@ -95,6 +98,7 @@ class PartnerClient {
       systemPrompt: partnerSystemPrompt(
         exchange: exchangeCount(chat),
         atSizeLimit: atSizeLimit,
+        nearingEnd: nearingEnd,
         missingWords: missingWords,
       ),
       messages: [

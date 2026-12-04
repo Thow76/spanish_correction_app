@@ -85,13 +85,19 @@ class ChatConversation {
   static bool atSizeLimit(Chat chat) =>
       chat.characterCount >= chatSizeLimitCharacters;
 
+  /// Whether [chat] is nearing its size limit: at
+  /// [chatWindDownCharacters] or more, but short of the limit.
+  static bool nearingEnd(Chat chat) =>
+      chat.characterCount >= chatWindDownCharacters && !atSizeLimit(chat);
+
   /// Asks the partner to reply to the learner's newest message, adds the
   /// reply to [chat] and stores the chat.
   ///
   /// Before the reply is asked for, the characters in the whole chat are
   /// added up. At the size limit the partner is asked to sign off instead,
-  /// and the chat comes back ended: nothing more can be sent in it. Short
-  /// of the limit, the partner client itself says the soft goodbye at the
+  /// and the chat comes back ended: nothing more can be sent in it. From
+  /// [chatWindDownCharacters] up to the limit the partner is told the chat
+  /// is nearing its end. Short of the limit, the partner client itself says the soft goodbye at the
   /// learner's tenth message and asks nothing after it.
   ///
   /// Throws when no reply could be had (no connection, no key, the service
@@ -102,6 +108,7 @@ class ChatConversation {
     final reply = await _partner.reply(
       messagesOf(chat),
       atSizeLimit: signingOff,
+      nearingEnd: nearingEnd(chat),
     );
     if (reply.isEmpty) {
       throw const FormatException('The partner sent an empty reply.');
