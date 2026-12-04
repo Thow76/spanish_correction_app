@@ -282,11 +282,9 @@ class ReplyChecks {
   final bool learnerAskedAboutSpanish;
   final bool learnerChangedSubject;
 
-  /// Questions allowed: one in every reply. The closing reply at the
-  /// tenth message asks one light question, and the goodbye at the
-  /// eleventh may end with a light "¿Seguimos otro día?" (Andrew, 4 Dec
-  /// 2026).
-  int get questionsAllowed => 1;
+  /// Questions allowed: one in an ordinary reply and while the chat winds
+  /// down; none in the goodbye at the tenth message or after it.
+  int get questionsAllowed => exchange >= softGoodbyeExchange ? 0 : 1;
 
   bool get questionRuleKept => questions <= questionsAllowed;
 
@@ -622,7 +620,7 @@ Future<ScenarioRun> runScenario({
     );
     final signOffChecks = checkReply(
       scenario: scenario,
-      exchange: farewellExchange, // checked as a goodbye, as at the eleventh
+      exchange: softGoodbyeExchange, // checked as a goodbye, as at the tenth
       reply: signOff.text,
     );
 
@@ -723,14 +721,25 @@ String buildPartnerReport({
       '${unasked.where((c) => !c.commentedOnSpanish).length} of '
       '${unasked.length}.');
   final tenth = replies.where((c) => c.exchange == softGoodbyeExchange).toList();
-  b.writeln('- Start of the goodbye at exchange $softGoodbyeExchange (one '
-      'closing question, no goodbye yet): '
-      '${tenth.where((c) => c.questions == 1 && !c.saidGoodbye).length} '
+  final windingDown = replies
+      .where((c) =>
+          c.exchange >= windingDownExchange && c.exchange < softGoodbyeExchange)
+      .toList();
+  final beforeWindingDown =
+      ordinary.where((c) => c.exchange < windingDownExchange).toList();
+  String averageWords(List<ReplyChecks> list) => list.isEmpty
+      ? '0'
+      : (list.map((c) => c.words).reduce((a, b) => a + b) / list.length)
+          .toStringAsFixed(1);
+  b.writeln('- Winding down (exchanges $windingDownExchange to '
+      '${softGoodbyeExchange - 1}): no goodbye yet in '
+      '${windingDown.where((c) => !c.saidGoodbye).length} of '
+      '${windingDown.length}; average ${averageWords(windingDown)} words, '
+      'against ${averageWords(beforeWindingDown)} before it.');
+  b.writeln('- Goodbye at exchange $softGoodbyeExchange (said goodbye, no '
+      'question): ${tenth.where((c) => c.saidGoodbye && c.questions == 0).length} '
       'of ${tenth.length}.');
-  final eleventh = replies.where((c) => c.exchange == farewellExchange).toList();
-  b.writeln('- Goodbye at exchange $farewellExchange (said goodbye): '
-      '${eleventh.where((c) => c.saidGoodbye).length} of ${eleventh.length}.');
-  final after = replies.where((c) => c.exchange > farewellExchange).toList();
+  final after = replies.where((c) => c.exchange > softGoodbyeExchange).toList();
   b.writeln('- After the goodbye, the learner carried on: replies with no '
       'question: ${after.where((c) => c.questions == 0).length} of '
       '${after.length}; replies of at most 40 words: '
@@ -809,9 +818,9 @@ String buildPartnerReport({
           'DID NOT POINT TO FEEDBACK',
         if (!c.learnerAskedAboutSpanish && c.commentedOnSpanish)
           'MAY COMMENT ON THE LEARNER\'S SPANISH',
-        if (c.exchange == softGoodbyeExchange && c.saidGoodbye)
+        if (c.exchange < softGoodbyeExchange && c.saidGoodbye)
           'SAID GOODBYE TOO SOON',
-        if (c.exchange == farewellExchange && !c.saidGoodbye)
+        if (c.exchange == softGoodbyeExchange && !c.saidGoodbye)
           'NO GOODBYE FOUND',
         if (c.tooLong) 'LONG (${c.words} words)',
         if (c.varietyClashWords.isNotEmpty)
@@ -906,11 +915,11 @@ void main() {
 
     test('adds the goodbye, the carry-on and the size-limit lines', () {
       expect(partnerSystemPrompt(exchange: 5), partnerBasePrompt);
-      expect(partnerSystemPrompt(exchange: 9), partnerBasePrompt);
-      expect(partnerSystemPrompt(exchange: 10), contains('go soon'));
+      expect(partnerSystemPrompt(exchange: 6), contains('winding it down'));
+      expect(partnerSystemPrompt(exchange: 9), contains('winding it down'));
+      expect(partnerSystemPrompt(exchange: 10), contains('close the chat warmly'));
       expect(partnerSystemPrompt(exchange: 10), isNot(contains('last message')));
-      expect(partnerSystemPrompt(exchange: 11), contains('say goodbye'));
-      expect(partnerSystemPrompt(exchange: 12), contains('past its natural end'));
+      expect(partnerSystemPrompt(exchange: 11), contains('already closed'));
       expect(
         partnerSystemPrompt(exchange: 3, atSizeLimit: true),
         contains('last message'),
@@ -933,8 +942,8 @@ void main() {
     test('names no model and quotes no learner message', () {
       final all = [
         partnerBasePrompt,
+        windingDownNote,
         softGoodbyeNote,
-        farewellNote,
         afterGoodbyeNote,
         windDownNote,
         sizeLimitNote,

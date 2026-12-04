@@ -8,14 +8,13 @@
 // reads it from this file, so the test program measures exactly what the
 // app sends. Change the wording here and nowhere else.
 
-/// The soft goodbye begins with the learner's tenth message (decision B3):
-/// the partner says it will have to go soon and asks one light closing
-/// question (Andrew, 4 Dec 2026: the goodbye was too abrupt).
-const int softGoodbyeExchange = 10;
+/// From the learner's sixth message the partner starts winding the chat
+/// down gently, without saying so (Andrew, 4 Dec 2026).
+const int windingDownExchange = 6;
 
-/// The partner says its actual goodbye in reply to the learner's next
-/// message, the eleventh. This reply ends a sitting.
-const int farewellExchange = softGoodbyeExchange + 1;
+/// The soft goodbye comes with the learner's tenth message (decision B3),
+/// at the end of the gentle wind-down. This reply ends a sitting.
+const int softGoodbyeExchange = 10;
 
 /// The chat's size limit (decision E1): the number of characters in the
 /// whole chat, counting what the learner and the partner have written
@@ -80,9 +79,8 @@ const String partnerPromptHead =
     '\n'
     'LIMITS\n'
     '- Follow the learner\'s chosen topic.\n'
-    '- When it is time to end, close the way a friend would when '
-    'messaging, never abruptly: say you will have to go soon, then say '
-    'goodbye warmly.\n'
+    '- Let a chat wind down gently and naturally, the way a chat between '
+    'friends does, and close warmly, never abruptly.\n'
     '\n'
     'THE LEARNER\'S SPANISH\n'
     '- Do not correct the learner\'s Spanish during the chat; all '
@@ -139,36 +137,49 @@ String partnerBasePromptFor({bool missingWords = true}) =>
 const String partnerBasePrompt =
     partnerPromptHead + missingWordsOnLine + partnerPromptTail;
 
-/// Extra line added at the learner's tenth message: the partner starts
-/// to close the chat, as a friend would, and does not say goodbye yet
-/// (B3 step 4; Andrew, 4 Dec 2026).
+/// The natural moves the partner can make while winding a chat down, from
+/// the sixth message to the ninth (Andrew, 4 Dec 2026). Kept as a list so
+/// it is easy to add to or change; the partner picks whichever fits.
+const List<String> windingDownMoves = [
+  'ask about their plans for the rest of the day, the evening or the '
+      'weekend',
+  'ask how their day or week is going',
+  'ask about something they are looking forward to',
+  'come back lightly to something they mentioned earlier in this chat',
+  'move from the current topic to a lighter, related everyday one (from '
+      'a film to what they are doing tonight, from work to the weekend)',
+  'share a short, friendly thought of your own and leave them space to '
+      'react',
+];
+
+/// Extra line added from the learner's sixth message to the ninth: the
+/// chat winds down gently, without the partner saying so.
+final String windingDownNote =
+    '\nThis chat is past its middle. Over the next few replies, start '
+    'winding it down gently and naturally, the way a chat between friends '
+    'tails off, without ever saying so. Make your replies a little shorter '
+    'than before. Do not dig deeper into the current topic: if you have '
+    'been on the same subject for a while, move on. When it fits, use one '
+    'of these:\n'
+    '${[for (final move in windingDownMoves) '- $move.'].join('\n')}\n'
+    'Do not say you have to go, and do not ask whether they want to keep '
+    'chatting.\n';
+
+/// Extra line added at the learner's tenth message: the goodbye at the
+/// end of the wind-down (B3 step 4; Andrew, 4 Dec 2026).
 const String softGoodbyeNote =
-    '\nThis chat has reached about ten exchanges, so start bringing it to '
-    'a close the way a friend would when messaging. First respond '
-    'properly to what the learner said. Then mention naturally that you '
-    'will have to go soon, and end with one light, friendly closing '
-    'question that fits the chat, for example about their plans for '
-    'later or the rest of the day, or whether they fancy chatting a bit '
-    'longer. Do not say goodbye yet. 25 words at most.\n';
+    '\nThis chat has reached about ten exchanges and has been winding '
+    'down. In this reply, respond properly to what the learner said, then '
+    'close the chat warmly and naturally, as a friend would at the end of '
+    'a good chat, with something that fits what they said, such as '
+    'wishing them well with plans they mentioned. Do not make it sound '
+    'sudden, and ask nothing that needs an answer. 25 words at most.\n';
 
-/// Extra line added at the learner's eleventh message: the partner's
-/// actual goodbye, unless the learner said they would like to keep
-/// chatting.
-const String farewellNote =
-    '\nYou said in your last message that you would have to go soon. '
-    'Respond warmly to the learner\'s answer. Then, unless they said they '
-    'would like to keep chatting, say goodbye as a friend would: you have '
-    'to go now, you enjoyed the chat, and something friendly that fits '
-    'what they said, such as hoping their plans go well. You may end with '
-    'a light "¿Seguimos otro día?" but ask nothing else. If they did want '
-    'to keep chatting, carry on happily for now. 25 words at most.\n';
-
-/// Extra line added from the learner's twelfth message on.
+/// Extra line added when the learner carries on after the goodbye.
 const String afterGoodbyeNote =
-    '\nThis chat is past its natural end. Answer briefly and warmly, and '
-    'do not open new topics. Ask a light question only if the learner '
-    'chose to keep chatting. If you have not said goodbye yet, close '
-    'naturally when the moment fits.\n';
+    '\nYou have already closed the chat. The learner chose to carry on, so '
+    'answer briefly and warmly in one or two sentences, without opening '
+    'new topics or asking a question.\n';
 
 /// Extra line added when the chat is between [chatWindDownCharacters] and
 /// [chatSizeLimitCharacters]. Andrew's wording, 4 Dec 2026.
@@ -182,19 +193,20 @@ const String windDownNote =
 /// abrupt the same day at his request.
 const String sizeLimitNote =
     '\nThis is your last message in this chat. First respond properly to '
-    'what the learner just said. Then close naturally, as a friend would '
-    'who has to go: say you have to go now, mention briefly something '
-    'you talked about, say you enjoyed it, and say goodbye warmly. You '
-    'may end with a light "¿Seguimos otro día?", but ask nothing that '
-    'needs an answer now. 25 words at most. Don\'t mention limits, the '
-    'app or starting a new chat.\n';
+    'what the learner just said. Then close the chat warmly and '
+    'naturally, as a friend would at the end of a good chat: mention '
+    'briefly something you talked about and say you enjoyed it. You may '
+    'end with a light "¿Seguimos otro día?", but ask nothing that needs '
+    'an answer now. 25 words at most. Don\'t mention limits, the app or '
+    'starting a new chat.\n';
 
 /// The system prompt for the reply to the learner's [exchange]-th message.
 ///
-/// [atSizeLimit] wins over everything else; the start of the goodbye at
-/// the tenth message and the goodbye itself at the eleventh win over
-/// [nearingEnd]. From the twelfth message, a chat that is also nearing its
-/// end gets both lines. [missingWords] is the learner's setting.
+/// [atSizeLimit] wins over everything else, and the goodbye at the tenth
+/// message wins over [nearingEnd]. From the sixth message to the ninth the
+/// chat winds down gently; after the tenth the partner answers briefly. A
+/// chat that is also nearing its size limit gets that line as well.
+/// [missingWords] is the learner's setting.
 String partnerSystemPrompt({
   required int exchange,
   bool atSizeLimit = false,
@@ -204,9 +216,10 @@ String partnerSystemPrompt({
   final base = partnerBasePromptFor(missingWords: missingWords);
   if (atSizeLimit) return base + sizeLimitNote;
   if (exchange == softGoodbyeExchange) return base + softGoodbyeNote;
-  if (exchange == farewellExchange) return base + farewellNote;
-  final afterGoodbye = exchange > farewellExchange ? afterGoodbyeNote : '';
-  return base + afterGoodbye + (nearingEnd ? windDownNote : '');
+  final stage = exchange > softGoodbyeExchange
+      ? afterGoodbyeNote
+      : (exchange >= windingDownExchange ? windingDownNote : '');
+  return base + stage + (nearingEnd ? windDownNote : '');
 }
 
 /// The title and summary instructions (B3, E2).

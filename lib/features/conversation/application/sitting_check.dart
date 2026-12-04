@@ -62,13 +62,12 @@ class SittingCheck {
   Future<void> _queue = Future<void>.value();
 
   /// Whether the partner's newest reply in [chat] ends a sitting: it is
-  /// the goodbye (the reply to the learner's eleventh message, after the
-  /// partner said at the tenth that it would have to go soon), or the chat
-  /// has reached its size limit.
+  /// the soft goodbye at the learner's tenth message, or the chat has
+  /// reached its size limit.
   static bool replyEndsSitting(Chat chat) {
     final last = chat.lastTurn;
     if (last == null || last.isLearner) return false;
-    return chat.hasEnded || chat.exchangeCount == farewellExchange;
+    return chat.hasEnded || chat.exchangeCount == softGoodbyeExchange;
   }
 
   /// Checks the learner's messages in [chat] that have not been checked

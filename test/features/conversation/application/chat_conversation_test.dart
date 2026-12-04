@@ -227,27 +227,30 @@ void main() {
 
   // Build step 3.5: the two endings (decisions B3 and E1).
 
-  test('the goodbye begins at the tenth message, comes at the eleventh, and '
-      'after it the partner answers briefly; the chat stays open', () async {
+  test('the chat winds down gently from the sixth message, the goodbye comes '
+      'at the tenth, and after it the partner answers briefly; the chat '
+      'stays open', () async {
     var chat = conversation.newChat(Language.spanish);
     for (var i = 1; i <= softGoodbyeExchange + 2; i++) {
       chat = await exchange(chat, 'Mensaje $i.');
     }
 
-    // The first nine replies: the standing instructions only.
-    for (final prompt in partner.replyPrompts.take(softGoodbyeExchange - 1)) {
-      expect(prompt, partnerBasePrompt);
+    final prompts = partner.replyPrompts;
+    // Messages one to five: the standing instructions only.
+    for (var i = 0; i < windingDownExchange - 1; i++) {
+      expect(prompts[i], partnerBasePrompt);
+    }
+    // Six to nine: the gentle wind-down.
+    for (var i = windingDownExchange - 1; i < softGoodbyeExchange - 1; i++) {
+      expect(prompts[i], partnerBasePrompt + windingDownNote);
     }
     expect(
-      partner.replyPrompts[softGoodbyeExchange - 1],
+      prompts[softGoodbyeExchange - 1],
       partnerBasePrompt + softGoodbyeNote,
     );
+    expect(prompts[softGoodbyeExchange], partnerBasePrompt + afterGoodbyeNote);
     expect(
-      partner.replyPrompts[softGoodbyeExchange],
-      partnerBasePrompt + farewellNote,
-    );
-    expect(
-      partner.replyPrompts[softGoodbyeExchange + 1],
+      prompts[softGoodbyeExchange + 1],
       partnerBasePrompt + afterGoodbyeNote,
     );
     expect(chat.hasEnded, isFalse);
