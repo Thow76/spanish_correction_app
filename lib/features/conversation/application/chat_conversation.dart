@@ -1,4 +1,5 @@
 import '../../../core/enums/language.dart';
+import '../../../core/services/prompts/partner_prompt.dart';
 import '../../corrections/domain/correction_input_mode.dart';
 import '../data/partner_client.dart';
 import '../domain/chat.dart';
@@ -8,7 +9,8 @@ import 'sitting_check.dart';
 /// What happens in a chat when the learner sends a message (build step
 /// 3.4): the message is stored, the partner replies, the chat gets its
 /// title from the first exchange, and a chat pushed off Home by a sixth
-/// gets its short summary (decision B3).
+/// gets its short summary (decision B3). It also brings a chat to its end
+/// at the size limit (decisions B3 and E1, build step 3.5).
 ///
 /// No screen code. Each step returns the chat as it now stands, already
 /// stored. The partner sees only the chat it is given.
@@ -57,6 +59,9 @@ class ChatConversation {
     String text, {
     required CorrectionInputMode input,
   }) async {
+    if (chat.hasEnded) {
+      throw StateError('Nothing more can be sent in a chat that has ended.');
+    }
     final next = chat.withTurn(
       ChatTurn.learner(text: text.trim(), sentAt: _now(), input: input),
     );
@@ -74,18 +79,45 @@ class ChatConversation {
   /// learner's.
   static bool awaitsReply(Chat chat) => chat.lastTurn?.isLearner ?? false;
 
+  /// Whether [chat] has reached its size limit: all its characters, the
+  /// learner's and the partner's together, add up to
+  /// [chatSizeLimitCharacters] or more (decision E1).
+  static bool atSizeLimit(Chat chat) =>
+      chat.characterCount >= chatSizeLimitCharacters;
+
+  /// Whether [chat] is nearing its size limit: at
+  /// [chatWindDownCharacters] or more, but short of the limit.
+  static bool nearingEnd(Chat chat) =>
+      chat.characterCount >= chatWindDownCharacters && !atSizeLimit(chat);
+
   /// Asks the partner to reply to the learner's newest message, adds the
   /// reply to [chat] and stores the chat.
+  ///
+  /// Before the reply is asked for, the characters in the whole chat are
+  /// added up. At the size limit the partner is asked to sign off instead,
+  /// and the chat comes back ended: nothing more can be sent in it. From
+  /// [chatWindDownCharacters] up to the limit the partner is told the chat
+  /// is nearing its end. Short of the limit, the partner client itself says the soft goodbye at the
+  /// learner's tenth message and asks nothing after it.
   ///
   /// Throws when no reply could be had (no connection, no key, the service
   /// failed). The chat is then unchanged, with the learner's message still
   /// stored, and this can be called again.
   Future<Chat> addPartnerReply(Chat chat) async {
-    final reply = await _partner.reply(messagesOf(chat));
+    final signingOff = atSizeLimit(chat);
+    final reply = await _partner.reply(
+      messagesOf(chat),
+      atSizeLimit: signingOff,
+      nearingEnd: nearingEnd(chat),
+    );
     if (reply.isEmpty) {
       throw const FormatException('The partner sent an empty reply.');
     }
-    final next = chat.withTurn(ChatTurn.partner(text: reply, sentAt: _now()));
+    final now = _now();
+    var next = chat.withTurn(ChatTurn.partner(text: reply, sentAt: now));
+    if (signingOff) {
+      next = next.ended(now: now);
+    }
     await _repository.saveChat(next);
     return next;
   }

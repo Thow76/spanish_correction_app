@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
+import 'package:spanish_correction_app/core/services/prompts/partner_prompt.dart';
 import 'package:spanish_correction_app/features/conversation/application/chat_services.dart';
 import 'package:spanish_correction_app/features/conversation/application/live_speech.dart';
 import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
@@ -599,6 +600,125 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text, 'Hoy hice pan.');
     expect(repository.chats, isEmpty);
     expect(partner.replyCalls, isEmpty);
+  });
+
+  // Build step 3.5: the endings.
+
+  final ended = find.byKey(const ValueKey('chat-ended'));
+  final endedNewChat = find.byKey(const ValueKey('chat-ended-new-chat'));
+
+  /// A chat one short message away from its size limit.
+  Chat nearlyFullChat() => Chat(
+    id: 'chat-1',
+    language: Language.spanish,
+    title: 'El pan casero',
+    createdAt: now,
+    turns: [
+      ChatTurn.learner(text: 'a' * (chatSizeLimitCharacters - 20), sentAt: now),
+      ChatTurn.partner(text: '¡Qué rico!', sentAt: now),
+    ],
+  );
+
+  testWidgets('after the soft goodbye the message field stays and the '
+      'learner can carry on', (tester) async {
+    await pumpChat(tester, emptyChat());
+    for (var i = 1; i <= softGoodbyeExchange; i++) {
+      await typeAndSend(tester, 'Mensaje $i.');
+    }
+
+    expect(partner.replyPrompts.last, partnerBasePrompt + softGoodbyeNote);
+    expect(ended, findsNothing);
+    expect(field, findsOneWidget);
+
+    await typeAndSend(tester, 'Una cosa más.');
+    expect(partner.replyPrompts.last, partnerBasePrompt + afterGoodbyeNote);
+    expect(ended, findsNothing);
+    expect(field, findsOneWidget);
+  });
+
+  testWidgets('at the size limit the partner signs off and the message '
+      'field is replaced by "This chat has ended" and New chat', (
+    tester,
+  ) async {
+    partner = FakePartner(replies: ['Tengo que irme. ¿Seguimos luego?']);
+    await pumpChat(tester, nearlyFullChat());
+    expect(ended, findsNothing);
+
+    await typeAndSend(tester, 'Y mañana haré otro pan.');
+
+    expect(partner.replyPrompts.single, partnerBasePrompt + sizeLimitNote);
+    expect(find.text('Tengo que irme. ¿Seguimos luego?'), findsOneWidget);
+    expect(find.text('This chat has ended'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'New chat'), findsOneWidget);
+    expect(field, findsNothing);
+    expect(mic, findsNothing);
+    expect(send, findsNothing);
+    expect(repository.chats.single.hasEnded, isTrue);
+  });
+
+  testWidgets('an ended chat opened again from the list still shows its '
+      'messages and "This chat has ended"', (tester) async {
+    await pumpChat(tester, twoDayChat().ended(now: now));
+
+    expect(find.text('Hoy hice pan.'), findsOneWidget);
+    expect(find.text('Suena muy bien.'), findsOneWidget);
+    expect(ended, findsOneWidget);
+    expect(field, findsNothing);
+  });
+
+  testWidgets('New chat on an ended chat opens an empty chat in its place, '
+      'and the ended chat stays in the list', (tester) async {
+    final old = twoDayChat().ended(now: now);
+    repository.chats.add(old);
+    await pumpChat(tester, old);
+    now = now.add(const Duration(minutes: 5));
+
+    await tester.tap(endedNewChat);
+    await tester.pumpAndSettle();
+
+    expect(ended, findsNothing);
+    expect(find.text('Hoy hice pan.'), findsNothing);
+    expect(find.byKey(const ValueKey('chat-empty-hint')), findsOneWidget);
+    expect(find.text(untitledChatTitle), findsOneWidget);
+    expect(field, findsOneWidget);
+
+    await typeAndSend(tester, 'Hola otra vez.');
+
+    expect(repository.chats, hasLength(2));
+    final fresh = repository.chats.firstWhere((chat) => chat.id != old.id);
+    expect(fresh.hasEnded, isFalse);
+    expect(fresh.turns.first.text, 'Hola otra vez.');
+    expect(
+      repository.chats.firstWhere((chat) => chat.id == old.id).hasEnded,
+      isTrue,
+    );
+    expect(partner.replyPrompts.single, partnerBasePrompt);
+  });
+
+  testWidgets('if the chat ends while the microphone is on, listening '
+      'stops, and words not yet sent go into the new chat', (tester) async {
+    partner = FakePartner(replies: ['Tengo que irme.']);
+    partner.replyFails = true;
+    await pumpChat(tester, nearlyFullChat());
+    await typeAndSend(tester, 'Y mañana haré otro pan.');
+    // The reply has not come; the learner starts speaking meanwhile.
+    await tester.tap(mic);
+    await tester.pump();
+    speech.hear('Otra cosa');
+    await tester.pump();
+    expect(speech.listening, isTrue);
+
+    partner.replyFails = false;
+    await tester.tap(find.byKey(const ValueKey('chat-try-again')));
+    await tester.pumpAndSettle();
+
+    expect(ended, findsOneWidget);
+    expect(speech.listening, isFalse);
+    expect(find.byKey(const ValueKey('chat-mic-line')), findsNothing);
+
+    await tester.tap(endedNewChat);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'Otra cosa');
   });
 }
 

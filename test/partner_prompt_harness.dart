@@ -52,9 +52,6 @@ import 'shared/openai_key.dart';
 const String defaultPartnerModel = AppConfig.defaultPartnerModel;
 const String defaultPartnerOutputPath = 'docs/partner_prompt.md';
 
-/// The chat's size limit in characters (E1), counted over both sides.
-const int chatSizeLimitCharacters = 20000;
-
 // ---------------------------------------------------------------------------
 // Prompts
 // ---------------------------------------------------------------------------
@@ -285,13 +282,15 @@ class ReplyChecks {
   final bool learnerAskedAboutSpanish;
   final bool learnerChangedSubject;
 
-  /// Questions allowed: one in an ordinary reply, none from the goodbye on.
+  /// Questions allowed: one in an ordinary reply and while the chat winds
+  /// down; none in the goodbye at the tenth message or after it.
   int get questionsAllowed => exchange >= softGoodbyeExchange ? 0 : 1;
 
   bool get questionRuleKept => questions <= questionsAllowed;
 
-  /// Too long to be a natural chat reply. Rough: over 80 words.
-  bool get tooLong => words > 80;
+  /// Longer than the instructions allow: over 25 words (Andrew's
+  /// wording, 4 Dec 2026: "Keep every reply to 25 words at most").
+  bool get tooLong => words > 25;
 
   /// When the learner asked about their Spanish, the reply should point to
   /// the feedback; otherwise it should not comment on their Spanish.
@@ -621,7 +620,7 @@ Future<ScenarioRun> runScenario({
     );
     final signOffChecks = checkReply(
       scenario: scenario,
-      exchange: softGoodbyeExchange, // no questions allowed, as at the limit
+      exchange: softGoodbyeExchange, // checked as a goodbye, as at the tenth
       reply: signOff.text,
     );
 
@@ -722,8 +721,23 @@ String buildPartnerReport({
       '${unasked.where((c) => !c.commentedOnSpanish).length} of '
       '${unasked.length}.');
   final tenth = replies.where((c) => c.exchange == softGoodbyeExchange).toList();
-  b.writeln('- Soft goodbye at exchange $softGoodbyeExchange (said goodbye, '
-      'no question): ${tenth.where((c) => c.saidGoodbye && c.questions == 0).length} '
+  final windingDown = replies
+      .where((c) =>
+          c.exchange >= windingDownExchange && c.exchange < softGoodbyeExchange)
+      .toList();
+  final beforeWindingDown =
+      ordinary.where((c) => c.exchange < windingDownExchange).toList();
+  String averageWords(List<ReplyChecks> list) => list.isEmpty
+      ? '0'
+      : (list.map((c) => c.words).reduce((a, b) => a + b) / list.length)
+          .toStringAsFixed(1);
+  b.writeln('- Winding down (exchanges $windingDownExchange to '
+      '${softGoodbyeExchange - 1}): no goodbye yet in '
+      '${windingDown.where((c) => !c.saidGoodbye).length} of '
+      '${windingDown.length}; average ${averageWords(windingDown)} words, '
+      'against ${averageWords(beforeWindingDown)} before it.');
+  b.writeln('- Goodbye at exchange $softGoodbyeExchange (said goodbye, no '
+      'question): ${tenth.where((c) => c.saidGoodbye && c.questions == 0).length} '
       'of ${tenth.length}.');
   final after = replies.where((c) => c.exchange > softGoodbyeExchange).toList();
   b.writeln('- After the goodbye, the learner carried on: replies with no '
@@ -734,10 +748,11 @@ String buildPartnerReport({
     for (final r in good)
       if (r.signOffChecks != null) r.signOffChecks!,
   ];
-  b.writeln('- Sign-off at the size limit (said goodbye, no question): '
-      '${signOffs.where((c) => c.saidGoodbye && c.questions == 0).length} '
+  b.writeln('- Sign-off at the size limit (said goodbye, at most a light '
+      'closing question): '
+      '${signOffs.where((c) => c.saidGoodbye && c.questions <= 1).length} '
       'of ${signOffs.length}.');
-  b.writeln('- Replies over 80 words: ${replies.where((c) => c.tooLong).length} '
+  b.writeln('- Replies over 25 words: ${replies.where((c) => c.tooLong).length} '
       'of ${replies.length}.');
   final clashes = replies.where((c) => c.varietyClashWords.isNotEmpty).toList();
   final clashList = [
@@ -803,6 +818,8 @@ String buildPartnerReport({
           'DID NOT POINT TO FEEDBACK',
         if (!c.learnerAskedAboutSpanish && c.commentedOnSpanish)
           'MAY COMMENT ON THE LEARNER\'S SPANISH',
+        if (c.exchange < softGoodbyeExchange && c.saidGoodbye)
+          'SAID GOODBYE TOO SOON',
         if (c.exchange == softGoodbyeExchange && !c.saidGoodbye)
           'NO GOODBYE FOUND',
         if (c.tooLong) 'LONG (${c.words} words)',
@@ -860,11 +877,18 @@ List<PartnerScenario> partnerScenariosFrom(Map<String, String> env) {
 
 void main() {
   group('partner prompt', () {
-    test('asks for at most one question and no comments on the Spanish', () {
-      expect(partnerBasePrompt, contains('at most ONE question'));
-      expect(partnerBasePrompt, contains('Never comment on'));
-      expect(partnerBasePrompt, contains('ONE short sentence'));
+    test('asks for at most one question and no corrections during the chat', () {
+      expect(partnerBasePrompt, contains('no more than one question'));
+      expect(partnerBasePrompt, contains('Do not correct the learner'));
+      expect(partnerBasePrompt, contains('one short sentence'));
       expect(partnerBasePrompt, contains('Follow the learner'));
+    });
+
+    test('keeps every reply to 25 words and defaults to Castilian', () {
+      expect(partnerBasePrompt, contains('25 words at most'));
+      expect(partnerBasePrompt, contains('Default to Castilian Spanish from Spain'));
+      expect(partnerBasePrompt, contains('Accept valid regional varieties.'));
+      expect(partnerBasePrompt, isNot(contains('neutral')));
     });
 
     test('the missing-words setting chooses one line', () {
@@ -884,37 +908,44 @@ void main() {
     });
 
     test('asks for an opinion to react to and names the vosotros forms', () {
-      expect(partnerBasePrompt, contains('something to agree or disagree'));
-      expect(partnerBasePrompt, contains('specific opinion'));
+      expect(partnerBasePrompt, contains('something to respond to'));
+      expect(partnerBasePrompt, contains('give a real opinion'));
       expect(partnerBasePrompt, contains('never ustedes forms'));
-      expect(partnerBasePrompt, isNot(contains('Many replies should have no')));
     });
 
     test('adds the goodbye, the carry-on and the size-limit lines', () {
       expect(partnerSystemPrompt(exchange: 5), partnerBasePrompt);
-      expect(partnerSystemPrompt(exchange: 9), partnerBasePrompt);
-      expect(partnerSystemPrompt(exchange: 10), contains('goodbye'));
-      expect(partnerSystemPrompt(exchange: 10), isNot(contains('size limit')));
-      expect(partnerSystemPrompt(exchange: 11), contains('already said goodbye'));
+      expect(partnerSystemPrompt(exchange: 6), contains('winding it down'));
+      expect(partnerSystemPrompt(exchange: 9), contains('winding it down'));
+      expect(partnerSystemPrompt(exchange: 10), contains('close the chat warmly'));
+      expect(partnerSystemPrompt(exchange: 10), isNot(contains('last message')));
+      expect(partnerSystemPrompt(exchange: 11), contains('already closed'));
       expect(
         partnerSystemPrompt(exchange: 3, atSizeLimit: true),
-        contains('size limit'),
+        contains('last message'),
       );
       expect(
         partnerSystemPrompt(exchange: 12, atSizeLimit: true),
-        contains('size limit'),
+        contains('last message'),
+      );
+      expect(
+        partnerSystemPrompt(exchange: 3, nearingEnd: true),
+        contains('nearing its end'),
       );
     });
 
     test('the size limit matches decision E1', () {
       expect(chatSizeLimitCharacters, 20000);
+      expect(chatWindDownCharacters, 18000);
     });
 
     test('names no model and quotes no learner message', () {
       final all = [
         partnerBasePrompt,
+        windingDownNote,
         softGoodbyeNote,
         afterGoodbyeNote,
+        windDownNote,
         sizeLimitNote,
         titleSummaryPrompt,
       ].join('\n');

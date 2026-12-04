@@ -29,7 +29,10 @@ const untitledChatTitle = 'Nuevo chat';
 /// through the check, behind the chat, and the results are added to the
 /// chat's History card (build step 4.1).
 ///
-/// The endings (the soft goodbye's count and the size limit) are step 3.5.
+/// A chat has two endings (decisions B3 and E1, build step 3.5). The soft
+/// goodbye at about ten exchanges changes nothing here: the learner can
+/// carry on. At the size limit the partner signs off, and the message
+/// field is replaced by "This chat has ended" and a New chat button.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({required this.chat, required this.services, super.key});
 
@@ -128,8 +131,10 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// A message can be sent once the microphone has finished, so that the
-  /// learner's last spoken words are in it.
-  bool get _canSend => !_busy && !_micBusy && _field.text.trim().isNotEmpty;
+  /// learner's last spoken words are in it. Nothing can be sent in a chat
+  /// that has ended.
+  bool get _canSend =>
+      !_chat.hasEnded && !_busy && !_micBusy && _field.text.trim().isNotEmpty;
 
   /// Whether the chat is waiting for a reply that is not on its way.
   bool get _needsRetry =>
@@ -174,6 +179,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     try {
       _show(await _conversation.addPartnerReply(_chat));
+      if (_chat.hasEnded) _stopSpeechAtTheEnd();
       // The goodbye, or the sign-off at the size limit, ends a sitting
       // (build step 4.1). The check runs behind the chat.
       _conversation.checkIfSittingEnded(_chat);
@@ -189,6 +195,35 @@ class _ChatScreenState extends State<ChatScreen> {
     _chat = chat;
     if (mounted) setState(() {});
     _scrollToEnd();
+  }
+
+  /// The chat has just ended while the microphone was in use: the
+  /// listening is stopped. Words already in the field are kept, and go
+  /// with the learner into a new chat.
+  void _stopSpeechAtTheEnd() {
+    if (!_micBusy) return;
+    _speechRound++;
+    widget.services.speech.stop();
+    if (!mounted) return;
+    setState(() {
+      _starting = false;
+      _listening = false;
+      _finishing = false;
+    });
+  }
+
+  /// New chat, from the end of a chat: an empty chat takes this one's
+  /// place on the screen. The ended chat stays in the list on Home.
+  /// Anything the learner had written and not sent is still in the field.
+  void _startNewChat() {
+    // Leaving the ended chat: anything in it not yet checked is checked.
+    _conversation.learnerLeft(_chat);
+    setState(() {
+      _chat = _conversation.newChat(_chat.language);
+      _busy = false;
+      _replyFailed = false;
+      _speechProblem = null;
+    });
   }
 
   /// The line shown when the microphone could not be used at all.
@@ -304,7 +339,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: AppColors.textPrimary.withValues(alpha: 0.12),
                 ),
                 Expanded(child: _messages()),
-                if (_micLine != null)
+                if (!_chat.hasEnded && _micLine != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg,
@@ -324,7 +359,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
-                _messageBar(),
+                if (_chat.hasEnded)
+                  _ChatEnded(onNewChat: _startNewChat)
+                else
+                  _messageBar(),
               ],
             ),
           ),
@@ -439,6 +477,46 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.arrow_upward),
             color: AppColors.cyan,
             disabledColor: AppColors.textDisabled,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What takes the message field's place once a chat has reached its size
+/// limit and the partner has signed off (decision B3, screen 3c).
+class _ChatEnded extends StatelessWidget {
+  const _ChatEnded({required this.onNewChat});
+
+  final VoidCallback onNewChat;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'This chat has ended',
+              key: ValueKey('chat-ended'),
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 15),
+            ),
+          ),
+          FilledButton(
+            key: const ValueKey('chat-ended-new-chat'),
+            onPressed: onNewChat,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.cyan,
+              foregroundColor: AppColors.background,
+            ),
+            child: const Text('New chat'),
           ),
         ],
       ),

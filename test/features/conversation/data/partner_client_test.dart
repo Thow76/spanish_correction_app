@@ -131,12 +131,26 @@ void main() {
       expect(calls[1].systemPrompt, isNot(contains(missingWordsOnLine)));
     });
 
-    test('the ninth message gets no goodbye line', () async {
+    test('the fifth message gets no extra line', () async {
       final (client, calls) = _partner('Vale.');
 
-      await client.reply(_chat(softGoodbyeExchange - 1));
+      await client.reply(_chat(windingDownExchange - 1));
 
       expect(calls.single.systemPrompt, partnerBasePrompt);
+    });
+
+    test('the sixth to the ninth message get the gentle wind-down', () async {
+      final (client, calls) = _partner('Vale.');
+
+      for (var n = windingDownExchange; n < softGoodbyeExchange; n++) {
+        await client.reply(_chat(n));
+      }
+
+      expect(windingDownExchange, 6);
+      expect(calls, hasLength(4));
+      for (final call in calls) {
+        expect(call.systemPrompt, partnerBasePrompt + windingDownNote);
+      }
     });
 
     test('the tenth message gets the soft goodbye line', () async {
@@ -168,6 +182,44 @@ void main() {
       final (client, calls) = _partner('Ha sido un placer.');
 
       await client.reply(_chat(softGoodbyeExchange), atSizeLimit: true);
+
+      expect(calls.single.systemPrompt, partnerBasePrompt + sizeLimitNote);
+    });
+
+    test(
+      'near the end the partner is told to draw the chat together',
+      () async {
+        final (client, calls) = _partner('Qué bien.');
+
+        await client.reply(_chat(4), nearingEnd: true);
+
+        expect(calls.single.systemPrompt, partnerBasePrompt + windDownNote);
+      },
+    );
+
+    test('the soft goodbye wins over the wind-down, and after the goodbye '
+        'both lines go', () async {
+      final (client, calls) = _partner('Vale.');
+
+      await client.reply(_chat(windingDownExchange), nearingEnd: true);
+      await client.reply(_chat(softGoodbyeExchange), nearingEnd: true);
+      await client.reply(_chat(softGoodbyeExchange + 1), nearingEnd: true);
+
+      expect(
+        calls[0].systemPrompt,
+        partnerBasePrompt + windingDownNote + windDownNote,
+      );
+      expect(calls[1].systemPrompt, partnerBasePrompt + softGoodbyeNote);
+      expect(
+        calls[2].systemPrompt,
+        partnerBasePrompt + afterGoodbyeNote + windDownNote,
+      );
+    });
+
+    test('the size limit wins over the wind-down', () async {
+      final (client, calls) = _partner('Ha sido un placer.');
+
+      await client.reply(_chat(4), atSizeLimit: true, nearingEnd: true);
 
       expect(calls.single.systemPrompt, partnerBasePrompt + sizeLimitNote);
     });
@@ -332,9 +384,74 @@ void main() {
   });
 
   group('the instructions', () {
-    test('ask for one question at most and no comments on the Spanish', () {
-      expect(partnerBasePrompt, contains('at most ONE question'));
-      expect(partnerBasePrompt, contains('Never comment on, correct'));
+    test('ask for one question at most and no corrections during the chat', () {
+      expect(partnerBasePrompt, contains('no more than one question'));
+      expect(partnerBasePrompt, contains('Do not correct the learner'));
+    });
+
+    test('are Andrew\'s companion wording, 25 words at most, Castilian by '
+        'default (4 Dec 2026)', () {
+      expect(
+        partnerBasePrompt,
+        startsWith('Act as the learner\'s Spanish conversational companion.'),
+      );
+      expect(
+        partnerBasePrompt,
+        contains('25 words at most, including goodbyes'),
+      );
+      expect(
+        partnerBasePrompt,
+        contains(
+          'Default to Castilian Spanish from Spain, using normal, broadly '
+          'understandable language and short sentences. Accept valid '
+          'regional varieties.',
+        ),
+      );
+      expect(partnerBasePrompt, isNot(contains('neutral, widely understood')));
+      // Kept: the learner's own forms, misheard speech, earlier chats, and
+      // the missing-words line.
+      expect(partnerBasePrompt, contains('never ustedes forms'));
+      expect(partnerBasePrompt, contains('"ordenador" or'));
+      expect(partnerBasePrompt, contains('looks misheard'));
+      expect(partnerBasePrompt, contains('El otro día me contaste que'));
+      expect(partnerBasePrompt, contains(missingWordsOnLine));
+    });
+
+    test('the chat winds down gently and the goodbye is never abrupt '
+        '(Andrew, 4 Dec 2026)', () {
+      // Six to nine: shorter replies, move on, one of the natural moves,
+      // and never "I have to go" or "do you want to keep chatting".
+      expect(windingDownNote, contains('a little shorter'));
+      expect(windingDownNote, contains('move on'));
+      expect(windingDownNote, contains('without ever saying so'));
+      expect(windingDownNote, contains('Do not say you have to go'));
+      expect(windingDownNote, contains('keep chatting'));
+      expect(windingDownMoves, isNotEmpty);
+      for (final move in windingDownMoves) {
+        expect(windingDownNote, contains('- $move.'));
+      }
+      expect(windingDownNote, contains('plans for the rest of the day'));
+      // The tenth: a warm, natural close, nothing that needs an answer.
+      expect(softGoodbyeNote, contains('has been winding'));
+      expect(softGoodbyeNote, contains('Do not make it sound'));
+      expect(softGoodbyeNote, contains('ask nothing that needs an answer'));
+      expect(softGoodbyeNote, contains('25 words at most'));
+      expect(softGoodbyeNote, isNot(contains('have to go')));
+      // The standing instructions: wind down gently, never abruptly.
+      expect(partnerBasePrompt, isNot(contains('invitation designed to')));
+      expect(partnerBasePrompt, isNot(contains('have to go')));
+      expect(partnerBasePrompt, contains('never abruptly'));
+      expect(sizeLimitNote, isNot(contains('have to go')));
+      // The sign-off at the limit.
+      expect(sizeLimitNote, contains('This is your last message'));
+      expect(sizeLimitNote, contains('25 words at most'));
+      expect(sizeLimitNote, contains('¿Seguimos otro día?'));
+      expect(sizeLimitNote, contains('ask nothing that'));
+      expect(
+        sizeLimitNote,
+        contains('Don\'t mention limits, the app or starting a new chat'),
+      );
+      expect(windDownNote, contains('The chat is nearing its end.'));
     });
 
     test('the soft goodbye comes at the tenth message', () {
