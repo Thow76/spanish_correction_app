@@ -196,6 +196,12 @@ class Chat {
   /// about the tenth (decision B3, point 4).
   int get exchangeCount => turns.where((turn) => turn.isLearner).length;
 
+  /// The size of the chat: the number of characters in all its messages,
+  /// the learner's and the partner's together. The chat's size limit is
+  /// counted in these (decision E1).
+  int get characterCount =>
+      turns.fold(0, (total, turn) => total + turn.text.length);
+
   /// True once the learner has sent at least one message. Only then is the
   /// chat stored.
   bool get hasLearnerTurn => turns.any((turn) => turn.isLearner);

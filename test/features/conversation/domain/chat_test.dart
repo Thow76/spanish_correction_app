@@ -107,6 +107,15 @@ void main() {
       expect(chat.updatedAt, monday);
     });
 
+    test('the size of a chat counts every character on both sides', () {
+      final chat = newChat()
+          .withTurn(ChatTurn.learner(text: 'Hola.', sentAt: monday))
+          .withTurn(ChatTurn.partner(text: '¡Hola! ¿Qué tal?', sentAt: monday));
+
+      expect(newChat().characterCount, 0);
+      expect(chat.characterCount, 5 + 16);
+    });
+
     test('ending a chat marks it ended', () {
       final later = monday.add(const Duration(hours: 1));
       final chat = newChat().ended(now: later);

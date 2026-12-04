@@ -121,6 +121,9 @@ class FakePartner {
 
   /// What the learner's side of each reply call held, newest call last.
   final List<List<ChatCompletionsMessage>> replyCalls = [];
+
+  /// The instructions each reply call was given, newest call last.
+  final List<String> replyPrompts = [];
   int labelCalls = 0;
 
   late final PartnerClient client = PartnerClient(call: _call);
@@ -139,6 +142,7 @@ class FakePartner {
     }
     if (replyFails) throw StateError('No connection.');
     replyCalls.add(messages);
+    replyPrompts.add(systemPrompt);
     return _replies.isEmpty
         ? 'Respuesta ${replyCalls.length}'
         : _replies.removeAt(0);

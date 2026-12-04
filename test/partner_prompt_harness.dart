@@ -52,9 +52,6 @@ import 'shared/openai_key.dart';
 const String defaultPartnerModel = AppConfig.defaultPartnerModel;
 const String defaultPartnerOutputPath = 'docs/partner_prompt.md';
 
-/// The chat's size limit in characters (E1), counted over both sides.
-const int chatSizeLimitCharacters = 20000;
-
 // ---------------------------------------------------------------------------
 // Prompts
 // ---------------------------------------------------------------------------

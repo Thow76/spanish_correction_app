@@ -11,6 +11,12 @@
 /// The soft goodbye comes with the learner's tenth message (decision B3).
 const int softGoodbyeExchange = 10;
 
+/// The chat's size limit (decision E1): the number of characters in the
+/// whole chat, counting what the learner and the partner have written
+/// together, at which the partner signs off and the chat ends. This is the
+/// one place the number is set.
+const int chatSizeLimitCharacters = 20000;
+
 /// The partner's standing instructions, in three parts so that the
 /// learner's missing-words setting can choose one line (Andrew, 10 Nov 2026:
 /// a toggle the learner controls). Drafted from Andrew's live chats with his

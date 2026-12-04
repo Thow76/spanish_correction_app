@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
+import 'package:spanish_correction_app/core/services/prompts/partner_prompt.dart';
 import 'package:spanish_correction_app/features/conversation/application/chat_conversation.dart';
 import 'package:spanish_correction_app/features/conversation/data/file_chat_repository.dart';
 import 'package:spanish_correction_app/features/conversation/domain/chat.dart';
@@ -222,5 +223,138 @@ void main() {
 
     final summaries = await repository.getDeletedChatSummaries();
     expect(summaries.single.hasSummary, isFalse);
+  });
+
+  // Build step 3.5: the two endings (decisions B3 and E1).
+
+  test(
+    'the soft goodbye comes with the tenth message; after it the partner '
+    'answers but is told to ask nothing more, and the chat stays open',
+    () async {
+      var chat = conversation.newChat(Language.spanish);
+      for (var i = 1; i <= softGoodbyeExchange + 2; i++) {
+        chat = await exchange(chat, 'Mensaje $i.');
+      }
+
+      // The first nine replies: the standing instructions only.
+      for (final prompt in partner.replyPrompts.take(softGoodbyeExchange - 1)) {
+        expect(prompt, partnerBasePrompt);
+      }
+      expect(
+        partner.replyPrompts[softGoodbyeExchange - 1],
+        partnerBasePrompt + softGoodbyeNote,
+      );
+      expect(
+        partner.replyPrompts[softGoodbyeExchange],
+        partnerBasePrompt + afterGoodbyeNote,
+      );
+      expect(
+        partner.replyPrompts[softGoodbyeExchange + 1],
+        partnerBasePrompt + afterGoodbyeNote,
+      );
+      expect(chat.hasEnded, isFalse);
+      expect(chat.exchangeCount, softGoodbyeExchange + 2);
+    },
+  );
+
+  test('the size limit is 20,000 characters, counted over the whole chat', () {
+    expect(chatSizeLimitCharacters, 20000);
+
+    final start = conversation.newChat(Language.spanish);
+    Chat chatOf(int learner, int partnerSide) => start
+        .withTurn(ChatTurn.learner(text: 'a' * learner, sentAt: now))
+        .withTurn(ChatTurn.partner(text: 'b' * partnerSide, sentAt: now));
+
+    expect(chatOf(12000, 7999).characterCount, 19999);
+    expect(ChatConversation.atSizeLimit(chatOf(12000, 7999)), isFalse);
+    // Both sides count: neither is at the limit alone.
+    expect(ChatConversation.atSizeLimit(chatOf(12000, 8000)), isTrue);
+    expect(ChatConversation.atSizeLimit(chatOf(15000, 9000)), isTrue);
+  });
+
+  test('one character short of the limit, the partner replies as usual and '
+      'the chat stays open', () async {
+    final chat = await exchange(
+      conversation.newChat(Language.spanish),
+      'a' * (chatSizeLimitCharacters - 1),
+    );
+
+    expect(partner.replyPrompts.single, partnerBasePrompt);
+    expect(chat.hasEnded, isFalse);
+  });
+
+  test('at the limit the partner signs off and the chat ends, stored as '
+      'ended', () async {
+    partner = FakePartner(
+      replies: ['¡Qué bien!', 'Tengo que irme. ¡Hasta luego!'],
+    );
+    conversation = ChatConversation(
+      repository: repository,
+      partner: partner.client,
+      now: () => now,
+    );
+    var chat = await exchange(conversation.newChat(Language.spanish), 'Hola.');
+    expect(chat.hasEnded, isFalse);
+
+    // The learner's message takes the whole chat to the limit exactly.
+    chat = await exchange(
+      chat,
+      'a' * (chatSizeLimitCharacters - chat.characterCount),
+    );
+
+    expect(partner.replyPrompts.last, partnerBasePrompt + sizeLimitNote);
+    expect(chat.hasEnded, isTrue);
+    expect(chat.lastTurn!.text, 'Tengo que irme. ¡Hasta luego!');
+    expect(chat.lastTurn!.isLearner, isFalse);
+    final stored = await repository.getChat(chat.id);
+    expect(stored!.hasEnded, isTrue);
+    expect(stored.turns, hasLength(4));
+  });
+
+  test('the size limit wins over the soft goodbye', () async {
+    var chat = conversation.newChat(Language.spanish);
+    for (var i = 1; i < softGoodbyeExchange; i++) {
+      chat = await exchange(chat, 'Mensaje $i.');
+    }
+    chat = await exchange(chat, 'a' * chatSizeLimitCharacters);
+
+    expect(chat.exchangeCount, softGoodbyeExchange);
+    expect(partner.replyPrompts.last, partnerBasePrompt + sizeLimitNote);
+    expect(chat.hasEnded, isTrue);
+  });
+
+  test('a sign-off that cannot be had leaves the chat open, and the next '
+      'try signs off', () async {
+    final sent = await conversation.addLearnerMessage(
+      conversation.newChat(Language.spanish),
+      'a' * chatSizeLimitCharacters,
+      input: CorrectionInputMode.typed,
+    );
+    partner.replyFails = true;
+    await expectLater(conversation.addPartnerReply(sent), throwsStateError);
+    expect((await repository.getChat(sent.id))!.hasEnded, isFalse);
+
+    partner.replyFails = false;
+    final chat = await conversation.addPartnerReply(sent);
+
+    expect(partner.replyPrompts.single, partnerBasePrompt + sizeLimitNote);
+    expect(chat.hasEnded, isTrue);
+  });
+
+  test('nothing more can be sent in a chat that has ended', () async {
+    final ended = await exchange(
+      conversation.newChat(Language.spanish),
+      'a' * chatSizeLimitCharacters,
+    );
+
+    await expectLater(
+      conversation.addLearnerMessage(
+        ended,
+        'Una cosa más.',
+        input: CorrectionInputMode.typed,
+      ),
+      throwsStateError,
+    );
+    expect((await repository.getChat(ended.id))!.turns, hasLength(2));
   });
 }
