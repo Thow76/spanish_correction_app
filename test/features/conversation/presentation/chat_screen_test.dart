@@ -631,7 +631,7 @@ void main() {
     expect(field, findsOneWidget);
 
     await typeAndSend(tester, 'Una cosa más.');
-    expect(partner.replyPrompts.last, partnerBasePrompt + afterGoodbyeNote);
+    expect(partner.replyPrompts.last, partnerBasePrompt + farewellNote);
     expect(ended, findsNothing);
     expect(field, findsOneWidget);
   });

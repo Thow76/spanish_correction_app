@@ -227,35 +227,32 @@ void main() {
 
   // Build step 3.5: the two endings (decisions B3 and E1).
 
-  test(
-    'the soft goodbye comes with the tenth message; after it the partner '
-    'answers but is told to ask nothing more, and the chat stays open',
-    () async {
-      var chat = conversation.newChat(Language.spanish);
-      for (var i = 1; i <= softGoodbyeExchange + 2; i++) {
-        chat = await exchange(chat, 'Mensaje $i.');
-      }
+  test('the goodbye begins at the tenth message, comes at the eleventh, and '
+      'after it the partner answers briefly; the chat stays open', () async {
+    var chat = conversation.newChat(Language.spanish);
+    for (var i = 1; i <= softGoodbyeExchange + 2; i++) {
+      chat = await exchange(chat, 'Mensaje $i.');
+    }
 
-      // The first nine replies: the standing instructions only.
-      for (final prompt in partner.replyPrompts.take(softGoodbyeExchange - 1)) {
-        expect(prompt, partnerBasePrompt);
-      }
-      expect(
-        partner.replyPrompts[softGoodbyeExchange - 1],
-        partnerBasePrompt + softGoodbyeNote,
-      );
-      expect(
-        partner.replyPrompts[softGoodbyeExchange],
-        partnerBasePrompt + afterGoodbyeNote,
-      );
-      expect(
-        partner.replyPrompts[softGoodbyeExchange + 1],
-        partnerBasePrompt + afterGoodbyeNote,
-      );
-      expect(chat.hasEnded, isFalse);
-      expect(chat.exchangeCount, softGoodbyeExchange + 2);
-    },
-  );
+    // The first nine replies: the standing instructions only.
+    for (final prompt in partner.replyPrompts.take(softGoodbyeExchange - 1)) {
+      expect(prompt, partnerBasePrompt);
+    }
+    expect(
+      partner.replyPrompts[softGoodbyeExchange - 1],
+      partnerBasePrompt + softGoodbyeNote,
+    );
+    expect(
+      partner.replyPrompts[softGoodbyeExchange],
+      partnerBasePrompt + farewellNote,
+    );
+    expect(
+      partner.replyPrompts[softGoodbyeExchange + 1],
+      partnerBasePrompt + afterGoodbyeNote,
+    );
+    expect(chat.hasEnded, isFalse);
+    expect(chat.exchangeCount, softGoodbyeExchange + 2);
+  });
 
   test('the size limit is 20,000 characters, counted over the whole chat', () {
     expect(chatSizeLimitCharacters, 20000);

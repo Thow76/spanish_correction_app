@@ -221,23 +221,24 @@ void main() {
     expect(check.sent.single.inputMode, CorrectionInputMode.typed);
   });
 
-  test('the partner\'s goodbye at the tenth message ends a sitting', () async {
+  test('the partner\'s goodbye at the eleventh message ends a sitting; the '
+      'closing question at the tenth does not', () async {
     var chat = conversation.newChat(Language.spanish);
-    for (var i = 1; i <= 9; i++) {
+    for (var i = 1; i <= 10; i++) {
       chat = await exchange(chat, 'mensaje $i');
       expect(SittingCheck.replyEndsSitting(chat), isFalse);
     }
-    chat = await exchange(chat, 'mensaje 10');
+    chat = await exchange(chat, 'mensaje 11');
     expect(SittingCheck.replyEndsSitting(chat), isTrue);
 
     conversation.checkIfSittingEnded(chat);
     await sittingCheck.run(chat);
 
     expect(check.sent, hasLength(1));
-    expect(check.sent.single.text.split('\n'), hasLength(10));
+    expect(check.sent.single.text.split('\n'), hasLength(11));
 
     // Carrying on after the goodbye does not end a sitting again.
-    chat = await exchange(chat, 'mensaje 11');
+    chat = await exchange(chat, 'mensaje 12');
     expect(SittingCheck.replyEndsSitting(chat), isFalse);
   });
 

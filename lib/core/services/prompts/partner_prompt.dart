@@ -8,8 +8,14 @@
 // reads it from this file, so the test program measures exactly what the
 // app sends. Change the wording here and nowhere else.
 
-/// The soft goodbye comes with the learner's tenth message (decision B3).
+/// The soft goodbye begins with the learner's tenth message (decision B3):
+/// the partner says it will have to go soon and asks one light closing
+/// question (Andrew, 4 Dec 2026: the goodbye was too abrupt).
 const int softGoodbyeExchange = 10;
+
+/// The partner says its actual goodbye in reply to the learner's next
+/// message, the eleventh. This reply ends a sitting.
+const int farewellExchange = softGoodbyeExchange + 1;
 
 /// The chat's size limit (decision E1): the number of characters in the
 /// whole chat, counting what the learner and the partner have written
@@ -74,8 +80,9 @@ const String partnerPromptHead =
     '\n'
     'LIMITS\n'
     '- Follow the learner\'s chosen topic.\n'
-    '- Finish with a brief warm goodbye without a question or an '
-    'invitation designed to prolong the chat.\n'
+    '- When it is time to end, close the way a friend would when '
+    'messaging, never abruptly: say you will have to go soon, then say '
+    'goodbye warmly.\n'
     '\n'
     'THE LEARNER\'S SPANISH\n'
     '- Do not correct the learner\'s Spanish during the chat; all '
@@ -132,18 +139,36 @@ String partnerBasePromptFor({bool missingWords = true}) =>
 const String partnerBasePrompt =
     partnerPromptHead + missingWordsOnLine + partnerPromptTail;
 
-/// Extra line added once the chat reaches the soft goodbye (B3 step 4).
-/// Andrew's wording, 4 Dec 2026.
+/// Extra line added at the learner's tenth message: the partner starts
+/// to close the chat, as a friend would, and does not say goodbye yet
+/// (B3 step 4; Andrew, 4 Dec 2026).
 const String softGoodbyeNote =
-    '\nThis chat has reached about ten exchanges. In this reply, respond '
-    'properly to what the learner said, then finish with a brief warm '
-    'goodbye without a question or an invitation designed to prolong the '
-    'chat. 25 words at most.\n';
+    '\nThis chat has reached about ten exchanges, so start bringing it to '
+    'a close the way a friend would when messaging. First respond '
+    'properly to what the learner said. Then mention naturally that you '
+    'will have to go soon, and end with one light, friendly closing '
+    'question that fits the chat, for example about their plans for '
+    'later or the rest of the day, or whether they fancy chatting a bit '
+    'longer. Do not say goodbye yet. 25 words at most.\n';
 
-/// Extra line added when the learner carries on after the goodbye.
+/// Extra line added at the learner's eleventh message: the partner's
+/// actual goodbye, unless the learner said they would like to keep
+/// chatting.
+const String farewellNote =
+    '\nYou said in your last message that you would have to go soon. '
+    'Respond warmly to the learner\'s answer. Then, unless they said they '
+    'would like to keep chatting, say goodbye as a friend would: you have '
+    'to go now, you enjoyed the chat, and something friendly that fits '
+    'what they said, such as hoping their plans go well. You may end with '
+    'a light "¿Seguimos otro día?" but ask nothing else. If they did want '
+    'to keep chatting, carry on happily for now. 25 words at most.\n';
+
+/// Extra line added from the learner's twelfth message on.
 const String afterGoodbyeNote =
-    '\nYou have already said goodbye. The learner chose to carry on, so '
-    'answer briefly in one or two sentences and do NOT ask any question.\n';
+    '\nThis chat is past its natural end. Answer briefly and warmly, and '
+    'do not open new topics. Ask a light question only if the learner '
+    'chose to keep chatting. If you have not said goodbye yet, close '
+    'naturally when the moment fits.\n';
 
 /// Extra line added when the chat is between [chatWindDownCharacters] and
 /// [chatSizeLimitCharacters]. Andrew's wording, 4 Dec 2026.
@@ -153,21 +178,23 @@ const String windDownNote =
     'drawing the conversation together.\n';
 
 /// Extra line added when the chat reaches its size limit (E1): the
-/// partner's last message. Andrew's wording, 4 Dec 2026.
+/// partner's last message. Andrew's wording of 4 Dec 2026, made less
+/// abrupt the same day at his request.
 const String sizeLimitNote =
     '\nThis is your last message in this chat. First respond properly to '
     'what the learner just said. Then close naturally, as a friend would '
-    'at the end of a good chat: mention briefly something you talked '
-    'about, say you enjoyed it, and say goodbye warmly. 25 words at most. '
-    'Ask no question. Don\'t say you\'ll talk about it later, and don\'t '
-    'mention limits, the app or starting a new chat.\n';
+    'who has to go: say you have to go now, mention briefly something '
+    'you talked about, say you enjoyed it, and say goodbye warmly. You '
+    'may end with a light "¿Seguimos otro día?", but ask nothing that '
+    'needs an answer now. 25 words at most. Don\'t mention limits, the '
+    'app or starting a new chat.\n';
 
 /// The system prompt for the reply to the learner's [exchange]-th message.
 ///
-/// [atSizeLimit] wins over everything else, and the soft goodbye at the
-/// tenth message wins over [nearingEnd]. After the goodbye, a chat that is
-/// also nearing its end gets both lines. [missingWords] is the learner's
-/// setting.
+/// [atSizeLimit] wins over everything else; the start of the goodbye at
+/// the tenth message and the goodbye itself at the eleventh win over
+/// [nearingEnd]. From the twelfth message, a chat that is also nearing its
+/// end gets both lines. [missingWords] is the learner's setting.
 String partnerSystemPrompt({
   required int exchange,
   bool atSizeLimit = false,
@@ -177,7 +204,8 @@ String partnerSystemPrompt({
   final base = partnerBasePromptFor(missingWords: missingWords);
   if (atSizeLimit) return base + sizeLimitNote;
   if (exchange == softGoodbyeExchange) return base + softGoodbyeNote;
-  final afterGoodbye = exchange > softGoodbyeExchange ? afterGoodbyeNote : '';
+  if (exchange == farewellExchange) return base + farewellNote;
+  final afterGoodbye = exchange > farewellExchange ? afterGoodbyeNote : '';
   return base + afterGoodbye + (nearingEnd ? windDownNote : '');
 }
 

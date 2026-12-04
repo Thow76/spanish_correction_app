@@ -282,8 +282,11 @@ class ReplyChecks {
   final bool learnerAskedAboutSpanish;
   final bool learnerChangedSubject;
 
-  /// Questions allowed: one in an ordinary reply, none from the goodbye on.
-  int get questionsAllowed => exchange >= softGoodbyeExchange ? 0 : 1;
+  /// Questions allowed: one in every reply. The closing reply at the
+  /// tenth message asks one light question, and the goodbye at the
+  /// eleventh may end with a light "¿Seguimos otro día?" (Andrew, 4 Dec
+  /// 2026).
+  int get questionsAllowed => 1;
 
   bool get questionRuleKept => questions <= questionsAllowed;
 
@@ -619,7 +622,7 @@ Future<ScenarioRun> runScenario({
     );
     final signOffChecks = checkReply(
       scenario: scenario,
-      exchange: softGoodbyeExchange, // no questions allowed, as at the limit
+      exchange: farewellExchange, // checked as a goodbye, as at the eleventh
       reply: signOff.text,
     );
 
@@ -720,10 +723,14 @@ String buildPartnerReport({
       '${unasked.where((c) => !c.commentedOnSpanish).length} of '
       '${unasked.length}.');
   final tenth = replies.where((c) => c.exchange == softGoodbyeExchange).toList();
-  b.writeln('- Soft goodbye at exchange $softGoodbyeExchange (said goodbye, '
-      'no question): ${tenth.where((c) => c.saidGoodbye && c.questions == 0).length} '
+  b.writeln('- Start of the goodbye at exchange $softGoodbyeExchange (one '
+      'closing question, no goodbye yet): '
+      '${tenth.where((c) => c.questions == 1 && !c.saidGoodbye).length} '
       'of ${tenth.length}.');
-  final after = replies.where((c) => c.exchange > softGoodbyeExchange).toList();
+  final eleventh = replies.where((c) => c.exchange == farewellExchange).toList();
+  b.writeln('- Goodbye at exchange $farewellExchange (said goodbye): '
+      '${eleventh.where((c) => c.saidGoodbye).length} of ${eleventh.length}.');
+  final after = replies.where((c) => c.exchange > farewellExchange).toList();
   b.writeln('- After the goodbye, the learner carried on: replies with no '
       'question: ${after.where((c) => c.questions == 0).length} of '
       '${after.length}; replies of at most 40 words: '
@@ -732,8 +739,9 @@ String buildPartnerReport({
     for (final r in good)
       if (r.signOffChecks != null) r.signOffChecks!,
   ];
-  b.writeln('- Sign-off at the size limit (said goodbye, no question): '
-      '${signOffs.where((c) => c.saidGoodbye && c.questions == 0).length} '
+  b.writeln('- Sign-off at the size limit (said goodbye, at most a light '
+      'closing question): '
+      '${signOffs.where((c) => c.saidGoodbye && c.questions <= 1).length} '
       'of ${signOffs.length}.');
   b.writeln('- Replies over 25 words: ${replies.where((c) => c.tooLong).length} '
       'of ${replies.length}.');
@@ -801,7 +809,9 @@ String buildPartnerReport({
           'DID NOT POINT TO FEEDBACK',
         if (!c.learnerAskedAboutSpanish && c.commentedOnSpanish)
           'MAY COMMENT ON THE LEARNER\'S SPANISH',
-        if (c.exchange == softGoodbyeExchange && !c.saidGoodbye)
+        if (c.exchange == softGoodbyeExchange && c.saidGoodbye)
+          'SAID GOODBYE TOO SOON',
+        if (c.exchange == farewellExchange && !c.saidGoodbye)
           'NO GOODBYE FOUND',
         if (c.tooLong) 'LONG (${c.words} words)',
         if (c.varietyClashWords.isNotEmpty)
@@ -897,9 +907,10 @@ void main() {
     test('adds the goodbye, the carry-on and the size-limit lines', () {
       expect(partnerSystemPrompt(exchange: 5), partnerBasePrompt);
       expect(partnerSystemPrompt(exchange: 9), partnerBasePrompt);
-      expect(partnerSystemPrompt(exchange: 10), contains('goodbye'));
+      expect(partnerSystemPrompt(exchange: 10), contains('go soon'));
       expect(partnerSystemPrompt(exchange: 10), isNot(contains('last message')));
-      expect(partnerSystemPrompt(exchange: 11), contains('already said goodbye'));
+      expect(partnerSystemPrompt(exchange: 11), contains('say goodbye'));
+      expect(partnerSystemPrompt(exchange: 12), contains('past its natural end'));
       expect(
         partnerSystemPrompt(exchange: 3, atSizeLimit: true),
         contains('last message'),
@@ -923,6 +934,7 @@ void main() {
       final all = [
         partnerBasePrompt,
         softGoodbyeNote,
+        farewellNote,
         afterGoodbyeNote,
         windDownNote,
         sizeLimitNote,

@@ -147,10 +147,19 @@ void main() {
       expect(calls.single.systemPrompt, partnerBasePrompt + softGoodbyeNote);
     });
 
+    test('the eleventh message gets the goodbye itself', () async {
+      final (client, calls) = _partner('¡Hasta pronto!');
+
+      await client.reply(_chat(farewellExchange));
+
+      expect(farewellExchange, 11);
+      expect(calls.single.systemPrompt, partnerBasePrompt + farewellNote);
+    });
+
     test('after the goodbye the partner is told to answer briefly', () async {
       final (client, calls) = _partner('Sí.');
 
-      await client.reply(_chat(softGoodbyeExchange + 1));
+      await client.reply(_chat(farewellExchange + 1));
 
       expect(calls.single.systemPrompt, partnerBasePrompt + afterGoodbyeNote);
     });
@@ -188,11 +197,13 @@ void main() {
       final (client, calls) = _partner('Vale.');
 
       await client.reply(_chat(softGoodbyeExchange), nearingEnd: true);
-      await client.reply(_chat(softGoodbyeExchange + 1), nearingEnd: true);
+      await client.reply(_chat(farewellExchange), nearingEnd: true);
+      await client.reply(_chat(farewellExchange + 1), nearingEnd: true);
 
       expect(calls[0].systemPrompt, partnerBasePrompt + softGoodbyeNote);
+      expect(calls[1].systemPrompt, partnerBasePrompt + farewellNote);
       expect(
-        calls[1].systemPrompt,
+        calls[2].systemPrompt,
         partnerBasePrompt + afterGoodbyeNote + windDownNote,
       );
     });
@@ -398,15 +409,30 @@ void main() {
       expect(partnerBasePrompt, contains(missingWordsOnLine));
     });
 
-    test('the soft goodbye and the sign-off are Andrew\'s wording', () {
+    test('the goodbye is in two steps and never abrupt (Andrew, 4 Dec '
+        '2026)', () {
+      // The tenth: going soon, with one light closing question, no goodbye.
+      expect(softGoodbyeNote, contains('will have to go soon'));
+      expect(softGoodbyeNote, contains('one light, friendly closing'));
+      expect(softGoodbyeNote, contains('plans for'));
+      expect(softGoodbyeNote, contains('chatting a bit'));
+      expect(softGoodbyeNote, contains('Do not say goodbye yet.'));
       expect(softGoodbyeNote, contains('25 words at most'));
-      expect(softGoodbyeNote, contains('without a question or an invitation'));
+      // The eleventh: the goodbye, unless the learner wants to carry on.
+      expect(farewellNote, contains('say goodbye as a friend would'));
+      expect(farewellNote, contains('keep chatting'));
+      expect(farewellNote, contains('¿Seguimos otro día?'));
+      // The standing instructions no longer forbid a closing question.
+      expect(partnerBasePrompt, isNot(contains('invitation designed to')));
+      expect(partnerBasePrompt, contains('never abruptly'));
+      // The sign-off at the limit.
       expect(sizeLimitNote, contains('This is your last message'));
       expect(sizeLimitNote, contains('25 words at most'));
-      expect(sizeLimitNote, contains('Ask no question.'));
+      expect(sizeLimitNote, contains('¿Seguimos otro día?'));
+      expect(sizeLimitNote, contains('ask nothing that'));
       expect(
         sizeLimitNote,
-        contains('don\'t mention limits, the app or starting a new chat'),
+        contains('Don\'t mention limits, the app or starting a new chat'),
       );
       expect(windDownNote, contains('The chat is nearing its end.'));
     });

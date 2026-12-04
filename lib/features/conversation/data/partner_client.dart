@@ -73,8 +73,9 @@ class PartnerClient {
   /// learner's.
   ///
   /// The instructions change with where the chat has got to: at the
-  /// learner's tenth message the partner says its soft goodbye, after that
-  /// it answers briefly and asks nothing, and with [atSizeLimit] it signs
+  /// learner's tenth message the partner says it will have to go soon and
+  /// asks one light closing question, at the eleventh it says goodbye,
+  /// after that it answers briefly, and with [atSizeLimit] it signs
   /// off for good (decisions B3 and E1). With [nearingEnd] the chat is
   /// close to its size limit and the partner starts drawing it together.
   /// [missingWords] is the learner's setting for whether the partner
