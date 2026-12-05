@@ -52,4 +52,14 @@ void main() {
     await notifications.refresh();
     expect(notifications.chatWanted.value, isFalse);
   });
+
+  test('the app can ask, before it shows anything, whether a greeting tap '
+      'opened it, so it can go past the language choice', () async {
+    notifier.openedByGreetingTap = true;
+    final notifications = GreetingNotifications(notifier: notifier);
+    expect(await notifications.greetingTapPending(), isTrue);
+
+    final other = GreetingNotifications(notifier: PretendGreetingNotifier());
+    expect(await other.greetingTapPending(), isFalse);
+  });
 }

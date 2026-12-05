@@ -159,6 +159,7 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
 
   @override
   void dispose() {
+    _greetingNotifications.chatWanted.removeListener(_onGreetingTapped);
     _practiceDatabase.close();
     super.dispose();
   }
@@ -177,6 +178,13 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
         _selectedLanguage = Language.fromJson(langCode);
       }
     }
+    // A tap on a greeting goes straight to the greeting chat, past the
+    // language choice: greetings are Spanish, as chats are (step 5.3).
+    if (_selectedLanguage == null &&
+        await _greetingNotifications.greetingTapPending()) {
+      _selectedLanguage = Language.spanish;
+    }
+    _greetingNotifications.chatWanted.addListener(_onGreetingTapped);
     if (mounted) {
       setState(() => _isInitialising = false);
     }
@@ -188,6 +196,17 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
     // on a reminder is what opened the app, this is also where the app
     // learns of it and shows Learn.
     _practiceReminders.refresh();
+  }
+
+  /// A greeting was tapped while the app was open on the language choice:
+  /// Spanish is chosen, and Home opens the greeting chat (step 5.3).
+  void _onGreetingTapped() {
+    if (!_greetingNotifications.chatWanted.value ||
+        _selectedLanguage == Language.spanish ||
+        !mounted) {
+      return;
+    }
+    setState(() => _selectedLanguage = Language.spanish);
   }
 
   Future<void> _onLanguageSelected(Language lang) async {

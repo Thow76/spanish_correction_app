@@ -106,6 +106,14 @@ class GreetingNotifications {
     }
   }
 
+  /// Whether a tap on a greeting is what opened the app, or has come since
+  /// (build step 5.3). The app asks this before it shows anything, so such
+  /// a tap goes straight to the chat, past the language choice.
+  Future<bool> greetingTapPending() async {
+    await _noteHowAppOpened();
+    return chatWanted.value;
+  }
+
   /// Looked at once, the first time the app starts.
   Future<void> _noteHowAppOpened() async {
     if (_checkedHowAppOpened) {
