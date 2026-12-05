@@ -1,11 +1,16 @@
-/// Builds a mistake's questions by the fixed rules and keeps them in the
-/// practice database (practice track, step P.8; decision G5 as revised on
-/// 26 Nov 2026).
+/// Builds a mistake's questions and keeps them in the practice database
+/// (practice track, step P.8; corrected by step L.8b, decision G14).
 ///
-/// There is no AI call here, nothing to pay for and nothing to retry: the
-/// rules of step P.7 (`domain/question_builder.dart`) and step P.10
-/// (`domain/translation_question.dart`) build every question from the
-/// games' copy of the mistake, on the phone, with or without a connection.
+/// With an [AiQuestionWriter], one AI call writes the questions of stages
+/// 1 to 5 (step L.8b); Sentence ordering and the translation question are
+/// still built by the rules of steps P.7 and P.10. A mistake whose call
+/// fails, or which is offline, keeps whatever it had and is tried again
+/// the next time the app starts ([buildMissing]). Questions the old fixed
+/// rules built are written again by the AI the same way, keeping the
+/// mistake's stage, locks, groups and attempts.
+///
+/// Without a writer (the tests of the older steps), every question is built
+/// by the fixed rules, on the phone, with no AI call.
 ///
 /// A Matching round pairs several mistakes, so it is not a question of one
 /// mistake and is not stored here; it is put together when a round is
@@ -17,6 +22,8 @@ import 'dart:math';
 
 import 'package:drift/drift.dart';
 
+import '../application/ai_question_writer.dart';
+import '../domain/ai_questions.dart';
 import '../domain/question.dart';
 import '../domain/question_builder.dart';
 import '../domain/question_parser.dart';
@@ -48,11 +55,22 @@ List<Question> questionsFor(PracticeItem item, {required Random random}) {
 
 /// Keeps each mistake's questions in the practice database.
 class PracticeQuestionStore {
-  PracticeQuestionStore(this._database, {Random? random})
-    : _random = random ?? Random();
+  PracticeQuestionStore(
+    this._database, {
+    Random? random,
+    AiQuestionWriter? writer,
+  }) : _random = random ?? Random(),
+       _writer = writer;
 
   final PracticeDatabase _database;
   final Random _random;
+
+  /// Writes stages 1 to 5 with the AI (step L.8b), or null for the fixed
+  /// rules only.
+  final AiQuestionWriter? _writer;
+
+  /// How many mistakes are written at once when catching up.
+  static const int writingAtOnce = 3;
 
   /// Builds the questions of the practice item with this id and stores
   /// them, replacing any it already had. Returns how many were stored.
@@ -74,22 +92,52 @@ class PracticeQuestionStore {
   /// and the mistakes brought across by the one-off import (step P.11). An
   /// item the rules can build nothing for stays without questions and is
   /// simply looked at again next time, which costs nothing.
+  ///
+  /// With a writer, a mistake whose questions were built by the old fixed
+  /// rules is written again by the AI too (step L.8b), a few at a time. A
+  /// failed call leaves that mistake as it was, for next time.
   Future<int> buildMissing() async {
-    final withQuestions = {
-      for (final row in await (_database.selectOnly(
-        _database.practiceQuestions,
-        distinct: true,
-      )..addColumns([_database.practiceQuestions.itemId])).get())
-        row.read(_database.practiceQuestions.itemId),
-    };
-    final items = await _database.select(_database.practiceItems).get();
+    final done = await _itemIdsWith(aiWritten: _writer != null);
+    final items = [
+      for (final item in await _database.select(_database.practiceItems).get())
+        if (!done.contains(item.id)) item,
+    ];
     var filled = 0;
-    for (final item in items) {
-      if (withQuestions.contains(item.id)) continue;
-      if (await _store(item) > 0) filled++;
+    for (var i = 0; i < items.length; i += writingAtOnce) {
+      final batch = items.skip(i).take(writingAtOnce);
+      final stored = await Future.wait([
+        for (final item in batch)
+          _store(item).then((n) => n, onError: (Object _) => 0),
+      ]);
+      filled += stored.where((n) => n > 0).length;
     }
     return filled;
   }
+
+  /// The ids of the mistakes with stored questions; with [aiWritten], only
+  /// those whose questions the AI wrote.
+  Future<Set<String>> _itemIdsWith({required bool aiWritten}) async {
+    final query = _database.selectOnly(
+      _database.practiceQuestions,
+      distinct: true,
+    )..addColumns([_database.practiceQuestions.itemId]);
+    if (aiWritten) {
+      query.where(
+        _database.practiceQuestions.body.like(
+          '%"$writtenByKey":"$writtenByAi"%',
+        ),
+      );
+    }
+    return {
+      for (final row in await query.get())
+        row.read(_database.practiceQuestions.itemId)!,
+    };
+  }
+
+  /// Whether the AI wrote the stored questions of the practice item with
+  /// this id (step L.8b).
+  Future<bool> hasAiQuestions(String itemId) async =>
+      (await _itemIdsWith(aiWritten: true)).contains(itemId);
 
   /// Whether the practice item with this id has any stored question.
   Future<bool> hasQuestions(String itemId) async {
@@ -119,6 +167,8 @@ class PracticeQuestionStore {
   }
 
   Future<int> _store(PracticeItem item) async {
+    final writer = _writer;
+    if (writer != null) return _storeWritten(item, writer);
     final questions = questionsFor(item, random: _random);
     await _database.transaction(() async {
       await (_database.delete(
@@ -141,5 +191,41 @@ class PracticeQuestionStore {
       }
     });
     return questions.length;
+  }
+
+  /// Stages 1 to 5 written by the AI, with Sentence ordering and the
+  /// translation question from the rules. Nothing changes when nothing
+  /// could be written.
+  Future<int> _storeWritten(PracticeItem item, AiQuestionWriter writer) async {
+    final written = await writer.write(item);
+    if (written == null) return 0;
+    final byRules = [
+      for (final q in questionsFor(item, random: _random))
+        if (q.game == GameType.order || q.game == GameType.translate)
+          q.toJson(),
+    ];
+    final bodies = [...written, ...byRules];
+    await _database.transaction(() async {
+      await (_database.delete(
+        _database.practiceQuestions,
+      )..where((row) => row.itemId.equals(item.id))).go();
+      for (final body in bodies) {
+        final question = questionFromJson(body);
+        await _database
+            .into(_database.practiceQuestions)
+            .insert(
+              PracticeQuestionsCompanion.insert(
+                id: Value(question.id),
+                itemId: item.id,
+                game: question.game.jsonValue,
+                stage: stageRank(question.stage),
+                body: jsonEncode(body),
+                createdAt: Value(_database.now()),
+                changedAt: Value(_database.now()),
+              ),
+            );
+      }
+    });
+    return bodies.length;
   }
 }

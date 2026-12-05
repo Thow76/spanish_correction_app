@@ -21,6 +21,8 @@ import '../features/introduction/presentation/introduction_screen.dart';
 import '../features/language_selection/language_selection_screen.dart';
 import '../features/navigation/application/new_items_marker.dart';
 import '../features/navigation/presentation/app_shell.dart';
+import '../features/corrections/data/openai_chat_completions_client.dart';
+import '../features/practice/application/ai_question_writer.dart';
 import '../features/practice/application/guided_practice.dart';
 import '../features/practice/application/practice_copies.dart';
 import '../features/practice/application/practice_reminders.dart';
@@ -116,14 +118,24 @@ class _SpanishCorrectionAppState extends State<SpanishCorrectionApp> {
       model: config.openAiWalkthroughModel,
     );
     _practiceDatabase = PracticeDatabase.onPhone();
-    final practiceQuestions = PracticeQuestionStore(_practiceDatabase);
+    // The games' questions are written by one AI call per mistake (step
+    // L.8b; decision G14). Without a key they fall back to the fixed rules.
+    final practiceQuestions = PracticeQuestionStore(
+      _practiceDatabase,
+      writer: config.openAiApiKey.trim().isEmpty
+          ? null
+          : AiQuestionWriter.openAi(
+              OpenAiChatCompletionsClient(apiKey: config.openAiApiKey),
+              model: config.openAiCorrectionModel,
+            ),
+    );
     _practiceCopies = DatabasePracticeCopies(
       _practiceDatabase,
       questions: practiceQuestions,
     );
-    // Any mistake the games hold without questions gets them now, by the
-    // fixed rules, with no AI call (step P.8). Nothing waits for it, and a
-    // failure is tried again at the next start.
+    // Any mistake the games hold without questions written by the AI gets
+    // them now (step L.8b), including those the old fixed rules built.
+    // Nothing waits for it, and a failure is tried again at the next start.
     unawaited(practiceQuestions.buildMissing().then((_) {}, onError: (_) {}));
     _repositoryController = CorrectionRepositoryController(
       FileCorrectionRepository(
