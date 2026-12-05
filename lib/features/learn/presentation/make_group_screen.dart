@@ -11,6 +11,7 @@ import '../../practice/data/practice_database.dart';
 import '../../practice/domain/guided_rules.dart';
 import '../../practice/domain/practice_subcategory.dart';
 import '../../practice/domain/stage_ladder.dart';
+import 'games/games_preview_screen.dart';
 
 /// The three ways of choosing the mistakes for a Guided group.
 enum _ChooseBy { category, subcategory, hand }
@@ -266,7 +267,18 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
       for (final summary in _groups)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: _GroupRow(summary: summary),
+          child: _GroupRow(
+            summary: summary,
+            // Step L.3's way to try the game screens; step L.4 replaces it.
+            onTryGames: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => GamesPreviewScreen(
+                  database: widget.database,
+                  groupId: summary.group.id,
+                ),
+              ),
+            ),
+          ),
         ),
       const SizedBox(height: AppSpacing.lg),
     ];
@@ -538,9 +550,12 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
 }
 
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({required this.summary});
+  const _GroupRow({required this.summary, required this.onTryGames});
 
   final GuidedGroupSummary summary;
+
+  /// Opens a preview of the game screens on this group's questions.
+  final VoidCallback onTryGames;
 
   @override
   Widget build(BuildContext context) {
@@ -574,6 +589,19 @@ class _GroupRow extends StatelessWidget {
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: ValueKey('make-group-try-${group.id}'),
+              onPressed: onTryGames,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.cyan,
+                padding: EdgeInsets.zero,
+              ),
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+              label: const Text('Try the games (preview, changes nothing)'),
             ),
           ),
         ],
