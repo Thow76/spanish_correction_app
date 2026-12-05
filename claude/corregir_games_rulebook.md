@@ -48,7 +48,7 @@ After the final round is passed, the mistake is retired.
 - **Fill the gap.** The sentence with ___ and three or four options, exactly one of them right (stage 2); or typed for verb forms (stage 4).
 - **Spot the error.** A sentence that may or may not contain the mistake, with nothing highlighted. He says whether it is correct and fixes it if not. Make roughly a third of these correct sentences (**to review later: Andrew is not sure about this rule**; build it as the original has it until he says otherwise).
 - **Sentence ordering.** The sentence with its words shuffled; do not display the ordered answer before he replies.
-- **Matching.** Four or five short pattern-level pairs (for example verb to preposition, phrase to its meaning), shuffled. Use matching only when at least four suitable items are available. Each pair counts as a separate item.
+- **Matching.** Four or five short pattern-level pairs (for example verb to preposition, phrase to its meaning), shuffled. Use matching only when at least four suitable items are available. Each pair counts as a separate item. **With fewer than four genuine pairs there is no Matching** (Andrew, 5 Dec 2026: "Matching should only take place when there are 4 pairs. There's no point in shoehorning exercises into matching."). Never pad a round with weak or made-up pairs.
 - **Options (Choose a correction and Fill the gap).** Exactly one option is right. Every other option must be clearly wrong in that sentence (wrong form, preposition, article or agreement). Never use a synonym or another acceptable wording as a wrong option. If two wordings would both be right, use one in the options and leave the other out.
 - **Translation (G7).** Only the highlighted part is marked, against the saved correction. No alternative versions: the game is recalling the original correction, not offering an alternative version ("avoid endlessly litigating the same phrase").
 
@@ -91,7 +91,6 @@ On the result itself, not behind a link:
 
 These are real gaps found on 5 Dec 2026. Until Andrew answers one, leave it as it is built and do not change it.
 
-1. **Matching with fewer than four pairs.** The original says use Matching only with at least four suitable items. When a group gives fewer, is the final round Sentence ordering alone, or does it wait for more?
-2. **Spot the error's "already correct" sentences.** With his own sentence only, an "already correct" question shows his corrected sentence. Is that what he wants, or should every Spot the error show his mistake? (Already flagged to review later.)
-3. **Translation for mistakes with no English version.** The rule says such a mistake gets no translation question. Does it then skip stage 6 and go straight to the final round with its group?
-4. **Hint for Repair with no hint written.** The original says leave it empty and the app has its own fallback; the fallback wording has never been agreed.
+1. **Spot the error's "already correct" sentences.** With his own sentence only, an "already correct" question shows his corrected sentence. Is that what he wants, or should every Spot the error show his mistake? (Already flagged to review later.)
+2. **Translation for mistakes with no English version.** The rule says such a mistake gets no translation question. Does it then skip stage 6 and go straight to the final round with its group?
+3. **Hint for Repair with no hint written.** The original says leave it empty and the app has its own fallback; the fallback wording has never been agreed.
