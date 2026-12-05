@@ -117,8 +117,9 @@ enum GameType {
 ///
 /// One ladder per mistake, recognise before produce:
 /// 1 `choose_correction`, 2 `fill_gap` with options, 3 `repair`,
-/// 4 `fill_gap` typed, 5 `spot_error`, 6 `translate` (straight after Spot
-/// the error, decision G7), then consolidation (`order`, `match`). In JSON
+/// 4 `fill_gap` typed, 5 `spot_error`, 6 `order` and `match`, then the
+/// final round, `translate` (Andrew, 5 Dec 2026: Sentence ordering moved
+/// before Translation). In JSON
 /// `stage` is `1`–`6` or `"consolidation"`.
 enum LadderStage {
   one(1, 'Stage 1'),
@@ -171,8 +172,10 @@ enum LadderStage {
         GameType.fillGap => hasOptions ? two : four,
         GameType.repair => three,
         GameType.spotError => five,
-        GameType.translate => six,
-        GameType.order || GameType.match => consolidation,
+        // Sentence ordering and Matching come straight before
+        // Translation, which is the final round (Andrew, 5 Dec 2026).
+        GameType.order || GameType.match => six,
+        GameType.translate => consolidation,
       };
 
   /// What this stage is played with, for messages: "choose_correction",
@@ -183,8 +186,8 @@ enum LadderStage {
     three => 'repair',
     four => 'fill_gap without options',
     five => 'spot_error',
-    six => 'translate',
-    consolidation => 'order or match',
+    six => 'order or match',
+    consolidation => 'translate',
   };
 }
 
@@ -288,6 +291,7 @@ class Question {
     this.meaning,
     this.focus,
     this.hint,
+    this.context,
     LadderStage? stage,
     String? item,
     this.unlocksAfter,
@@ -439,6 +443,12 @@ class Question {
   /// "Think about the subjunctive". `null` when absent or blank.
   final String? hint;
 
+  /// Optional: the whole message the mistake came from, shown after
+  /// answering for context. Not stored with the question: the app adds it
+  /// from the mistake when the questions are read. `null` when there is
+  /// none (for example mistakes imported from the old sheet).
+  final String? context;
+
   /// True when there are options to choose from (always for
   /// `choose_correction`; `fill_gap` with options).
   bool get hasOptions => options != null && options!.isNotEmpty;
@@ -494,6 +504,7 @@ class Question {
       if (meaning != null) 'meaning': meaning,
       if (focus != null) 'focus': focus,
       if (hint != null) 'hint': hint,
+      if (context != null) 'context': context,
       'stage': stage.jsonValue,
       if (item != id) 'item': item,
       if (unlocksAfter != null) 'unlocks_after': unlocksAfter,

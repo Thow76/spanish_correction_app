@@ -129,8 +129,8 @@ void main() {
           GameType.repair,
           GameType.fillGap,
           GameType.spotError,
-          GameType.translate,
           GameType.order,
+          GameType.translate,
         ],
       );
       for (final question in stored) {
@@ -163,7 +163,8 @@ void main() {
       final gap = stored.firstWhere(
         (q) => q.game == GameType.fillGap && (q.options ?? const []).isEmpty,
       );
-      expect(gap.prompt, 'Hola. Estoy pensando ___ cambiar de trabajo.');
+      // Only the sentence that holds the change, in full.
+      expect(gap.prompt, 'Estoy pensando ___ cambiar de trabajo.');
       expect(isAcceptedAnswer('en', gap.answers), isTrue);
       expect(isAcceptedAnswer('de', gap.answers), isFalse);
 

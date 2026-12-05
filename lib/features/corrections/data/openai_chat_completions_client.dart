@@ -182,6 +182,7 @@ class OpenAiChatCompletionsClient {
     required List<ChatCompletionsMessage> messages,
     String stageLabel = 'unspecified',
     Map<String, Object?>? responseFormat,
+    Duration responseTimeout = const Duration(seconds: 30),
   }) async {
     final stopwatch = Stopwatch()..start();
     try {
@@ -208,9 +209,7 @@ class OpenAiChatCompletionsClient {
         ),
       );
 
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
-      );
+      final response = await request.close().timeout(responseTimeout);
       final body = await utf8.decodeStream(response);
 
       if (response.statusCode < 200 || response.statusCode >= 300) {

@@ -136,12 +136,18 @@ List<Map<String, dynamic>> sampleQuestions() => [
       'answers': ['Depende del tiempo que haga.'],
     },
   ),
-  translate(overrides: {'id': 'FB-0007-s6', 'item': 'FB-0007', 'stage': 6}),
+  translate(
+    overrides: {
+      'id': 'FB-0007-s6',
+      'item': 'FB-0007',
+      'stage': 'consolidation',
+    },
+  ),
   {
     'id': 'FB-0009-sc1',
     'item': 'FB-0009',
     'game': 'order',
-    'stage': 'consolidation',
+    'stage': 6,
     'prompt': 'me di cuenta de que había olvidado',
     'answers': ['me di cuenta de que había olvidado'],
     'fixed_start': 'Cuando llegué a casa anoche,',
@@ -398,10 +404,7 @@ void main() {
         ],
         'explanation': '',
       };
-      expect(questionFromJson(match).toJson(), {
-        ...match,
-        'stage': 'consolidation',
-      });
+      expect(questionFromJson(match).toJson(), {...match, 'stage': 6});
     });
 
     group('rejects', () {
@@ -792,8 +795,8 @@ void main() {
         LadderStage.four,
       );
       expect(questionFromJson(spotError()).stage, LadderStage.five);
-      expect(questionFromJson(match()).stage, LadderStage.consolidation);
-      expect(questionFromJson(order()).stage, LadderStage.consolidation);
+      expect(questionFromJson(match()).stage, LadderStage.six);
+      expect(questionFromJson(order()).stage, LadderStage.six);
       final q = questionFromJson(repair());
       expect(q.item, q.id);
       expect(q.unlocksAfter, isNull);
@@ -816,8 +819,8 @@ void main() {
         LadderStage.three,
       );
       expect(
-        questionFromJson(order(overrides: {'stage': 'Consolidation'})).stage,
-        LadderStage.consolidation,
+        questionFromJson(order(overrides: {'stage': '6'})).stage,
+        LadderStage.six,
       );
       // Blank item or stage: treated as absent.
       final blank = questionFromJson(
@@ -860,9 +863,9 @@ void main() {
       );
       rejects(fillGap(overrides: {'stage': 4}), 'fill_gap with options');
       rejects(fillGap(overrides: {'stage': 2, 'options': null}), 'without');
-      rejects(repair(overrides: {'stage': 'consolidation'}), 'order or match');
+      rejects(repair(overrides: {'stage': 'consolidation'}), 'translate');
       rejects(match(overrides: {'stage': 5}), 'spot_error');
-      rejects(repair(overrides: {'stage': 6}), 'translate');
+      rejects(repair(overrides: {'stage': 6}), 'order or match');
       rejects(translate(overrides: {'stage': 5}), 'spot_error');
       rejects(repair(overrides: {'stage': 7}), '1 to 6 or "consolidation"');
       rejects(repair(overrides: {'stage': 'C'}), '1 to 6 or "consolidation"');
@@ -947,7 +950,7 @@ void main() {
         'type': 'grammar',
         'category': '',
         'explanation': '',
-        'stage': 'consolidation',
+        'stage': 6,
       };
       expect(questionFromJson(m).toJson(), m);
 
@@ -962,7 +965,7 @@ void main() {
         'type': 'grammar',
         'category': '',
         'explanation': '',
-        'stage': 'consolidation',
+        'stage': 6,
       };
       expect(questionFromJson(o).toJson(), o);
     });
@@ -1021,8 +1024,8 @@ void main() {
         LadderStage.three: 1,
         LadderStage.four: 1,
         LadderStage.five: 0,
-        LadderStage.six: 0,
-        LadderStage.consolidation: 1,
+        LadderStage.six: 1,
+        LadderStage.consolidation: 0,
       });
       expect(result.forStage(LadderStage.four).single.id, 'typed');
       expect(result.byStage.keys, LadderStage.values);

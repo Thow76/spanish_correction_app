@@ -223,11 +223,34 @@ List<String> _words(String text) =>
 /// Spanish for the marked part of the English sentence, as it was saved.
 ///
 /// Strictly (step L.9): capitals, spaces, punctuation and written accents
-/// all count. Only the marked part is asked for and only the saved
-/// correction is right; another way of saying the same thing is not
-/// accepted, and no AI is asked.
-bool checkTranslation(Question question, String typed) =>
-    isExactAnswer(typed, question.answers);
+/// all count. Only the saved correction is right; another way of saying
+/// the same thing is not accepted, and no AI is asked.
+///
+/// He may translate only the highlighted part or the whole sentence
+/// (Andrew, 5 Dec 2026): a longer answer is right when it holds the saved
+/// correction, exactly as saved, as whole words. Only the highlighted part
+/// is checked; the rest of the sentence is not.
+bool checkTranslation(Question question, String typed) {
+  if (isExactAnswer(typed, question.answers)) return true;
+  final typedWords = typed.trim().split(RegExp(r'\s+')).length;
+  for (final answer in question.answers) {
+    final a = answer.trim();
+    // Only a longer answer (a sentence) is looked through; the phrase on
+    // its own must be exact.
+    if (typedWords <= a.split(RegExp(r'\s+')).length) continue;
+    // A one-letter answer ("a") is found in almost any sentence, so it
+    // must be typed on its own.
+    if (a.replaceAll(RegExp(r'[^\p{L}]', unicode: true), '').length < 2) {
+      continue;
+    }
+    final pattern = RegExp(
+      '(^|[^\\p{L}])${RegExp.escape(a)}(\$|[^\\p{L}])',
+      unicode: true,
+    );
+    if (pattern.hasMatch(typed)) return true;
+  }
+  return false;
+}
 
 /// Matching: true if [left] and [right] form one of the question's pairs.
 bool isMatchingPair(Question question, String left, String right) {
