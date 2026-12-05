@@ -4,7 +4,7 @@ import '../../../core/enums/language.dart';
 import '../../../shared/design/app_colors.dart';
 import '../../../shared/design/app_spacing.dart';
 import '../../../shared/widgets/app_header.dart';
-import '../../../shared/widgets/category_square_chip.dart';
+import '../../../shared/widgets/category_filter_row.dart';
 import '../../../shared/widgets/collapsible_category_section.dart';
 import '../../../shared/widgets/empty_state_panel.dart';
 import '../../../shared/widgets/saved_correction_summary_card.dart';
@@ -64,7 +64,7 @@ class _SavedScreenState extends State<SavedScreen> {
               const AppHeader(title: 'Saved'),
               const SizedBox(height: AppSpacing.xl),
               if (savedCorrections.isNotEmpty) ...[
-                _FilterBar(
+                CategoryFilterRow(
                   selectedCategory: _selectedCategory,
                   categories: _availableCategories(savedCorrections),
                   onSelected: (category) {
@@ -216,47 +216,6 @@ class _SavedScreenState extends State<SavedScreen> {
       for (final category in ErrorCategory.values)
         if (grouped.containsKey(category)) category: grouped[category]!,
     };
-  }
-}
-
-class _FilterBar extends StatelessWidget {
-  const _FilterBar({
-    required this.selectedCategory,
-    required this.categories,
-    required this.onSelected,
-    required this.onClear,
-  });
-
-  final ErrorCategory? selectedCategory;
-  final List<ErrorCategory> categories;
-  final ValueChanged<ErrorCategory> onSelected;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: categories.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return ClearFilterChip(
-              isSelected: selectedCategory == null,
-              onTap: onClear,
-            );
-          }
-
-          final category = categories[index - 1];
-          return CategorySquareChip(
-            category: category,
-            isSelected: selectedCategory == category,
-            onTap: () => onSelected(category),
-          );
-        },
-      ),
-    );
   }
 }
 
