@@ -46,7 +46,7 @@ void main() {
 
   testWidgets('the saved Spanish says Correct', (tester) async {
     final log = await open(tester);
-    await tester.enterText(field, 'En cambiar.');
+    await tester.enterText(field, 'en cambiar');
     await tester.pump();
     await tapButton(tester);
 

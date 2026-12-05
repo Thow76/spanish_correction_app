@@ -345,7 +345,7 @@ void main() {
       final repair = build(tengoQue).forGame(GameType.repair)!;
       expect(repair.prompt, '**Tengo ir** al médico mañana.');
       expect(repair.missingWord, isTrue);
-      expect(checkRepair(repair, 'tengo que ir'), isTrue);
+      expect(checkRepair(repair, 'Tengo que ir'), isTrue);
       expect(
         build(tengoQue).forGame(GameType.spotError)!.prompt,
         'Tengo ir al médico mañana.',

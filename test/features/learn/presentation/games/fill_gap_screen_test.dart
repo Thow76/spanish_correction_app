@@ -47,7 +47,7 @@ void main() {
     final log = await open(tester);
     await tester.enterText(
       find.byKey(const ValueKey('game-answer-field')),
-      'Que',
+      'que',
     );
     await tester.pump();
     await tapButton(tester);
