@@ -141,9 +141,12 @@ bool spotErrorCanCheck(
   );
 }
 
-/// Checks a Choose a correction or Fill the gap answer (step P.1).
-bool checkChosenOrTyped(Question question, String answer) =>
-    isAcceptedAnswer(answer, question.answers);
+/// Checks a Choose a correction or Fill the gap answer (step P.1). A
+/// chosen option is matched as before; a typed gap is checked strictly
+/// (step L.9).
+bool checkChosenOrTyped(Question question, String answer) => question.hasOptions
+    ? isAcceptedAnswer(answer, question.answers)
+    : isExactAnswer(answer, question.answers);
 
 /// The sentence a Sentence ordering player has built so far, from the
 /// shuffled [words] and the positions in it they have placed, in order.

@@ -247,10 +247,14 @@ void main() {
       expect(checkTranslation(question, 'en cambiar'), isTrue);
     });
 
-    test('capital letters, spaces and final punctuation are ignored, as '
-        'in every game', () {
-      expect(checkTranslation(question, '  En  cambiar. '), isTrue);
-      expect(checkTranslation(question, 'EN CAMBIAR!'), isTrue);
+    test('checked strictly (step L.9): a capital, an extra space or a full '
+        'stop inside the answer is not right; spaces around it do not '
+        'count', () {
+      expect(checkTranslation(question, '  en cambiar '), isTrue);
+      expect(checkTranslation(question, 'En cambiar'), isFalse);
+      expect(checkTranslation(question, 'en  cambiar'), isFalse);
+      expect(checkTranslation(question, 'en cambiar.'), isFalse);
+      expect(checkTranslation(question, 'EN CAMBIAR!'), isFalse);
     });
 
     test('accents must match', () {
