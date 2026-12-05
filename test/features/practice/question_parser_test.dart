@@ -1236,7 +1236,8 @@ void main() {
         isTrue,
       );
       expect(checkRepair(q, 'la gente está'), isTrue);
-      expect(checkRepair(q, 'La gente está.'), isTrue);
+      // Strict on the marked part (step L.9): a capital inside it counts.
+      expect(checkRepair(q, 'La gente está'), isFalse);
       expect(checkRepair(q, 'la gente estan'), isFalse);
       expect(checkRepair(q, 'la gente están'), isFalse);
       expect(checkRepair(q, '   '), isFalse);
