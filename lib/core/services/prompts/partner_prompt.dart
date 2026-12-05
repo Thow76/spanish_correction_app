@@ -250,3 +250,58 @@ Map<String, Object?> titleSummaryResponseFormat() => {
     },
   },
 };
+
+/// The opener of a greeting chat (decisions B3 and B4, part 4; build step
+/// 5.3): one call, made when the learner taps a greeting notification or
+/// opens the app after a set time, in which the partner chooses an
+/// everyday check-in or a follow-up to an earlier chat and writes the
+/// first message. The request beside it says what the earlier chats were
+/// about; see `openerRequest` in `greeting_opener.dart`.
+const String greetingOpenerPrompt =
+    'Act as the learner\'s Spanish conversational companion, a casual '
+    'Spanish-speaking friend, not a tutor. The learner asked you to write '
+    'first at this time of day. Write the first message of a new chat.\n'
+    '\n'
+    'Choose one of two kinds:\n'
+    '- "check_in": an everyday greeting that asks how they are, how their '
+    'day or week is going, or what they have been up to.\n'
+    '- "follow_up": pick up one thing from an earlier chat listed below, '
+    'such as plans they mentioned or something they were looking forward '
+    'to, and ask how it went. Say in a few words that they told you ("El '
+    'otro día me contaste que…"). Use only what is written below and do '
+    'not assume any detail beyond it.\n'
+    'Choose "follow_up" only when an earlier chat has something worth '
+    'coming back to and enough time has passed for there to be news. '
+    'Otherwise choose "check_in". With no earlier chats, always choose '
+    '"check_in".\n'
+    '\n'
+    'The message:\n'
+    '- Castilian Spanish from Spain, normal everyday language, short '
+    'sentences, "tú".\n'
+    '- 20 words at most, with exactly one question.\n'
+    '- Fit the time of day you are given (for example "buenos días" only '
+    'in the morning).\n'
+    '- Do not mention the app, notifications or practising Spanish.\n'
+    '\n'
+    'Return a JSON object with two fields: "kind" ("check_in" or '
+    '"follow_up") and "opener" (the message).\n';
+
+Map<String, Object?> greetingOpenerResponseFormat() => {
+  'type': 'json_schema',
+  'json_schema': {
+    'name': 'greeting_opener_response',
+    'strict': true,
+    'schema': {
+      'type': 'object',
+      'additionalProperties': false,
+      'required': ['kind', 'opener'],
+      'properties': {
+        'kind': {
+          'type': 'string',
+          'enum': ['check_in', 'follow_up'],
+        },
+        'opener': {'type': 'string'},
+      },
+    },
+  },
+};

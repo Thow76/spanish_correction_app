@@ -29,6 +29,19 @@ class ChatLabel {
   final String summary;
 }
 
+/// The opener of a greeting chat, as the partner writes it (build step
+/// 5.3).
+class GreetingOpenerReply {
+  const GreetingOpenerReply({required this.followUp, required this.text});
+
+  /// True for a follow-up to an earlier chat, false for an everyday
+  /// check-in.
+  final bool followUp;
+
+  /// The partner's first message.
+  final String text;
+}
+
 /// The signature of one call to the AI service with a whole conversation,
 /// matching `OpenAiChatCompletionsClient.completeMessages`. A parameter so
 /// tests can stand in for the service.
@@ -139,6 +152,48 @@ class PartnerClient {
   /// chat.
   Future<String> writeSummary(List<PartnerMessage> chat) async =>
       (await label(chat)).summary;
+
+  /// The first message of a greeting chat (build step 5.3), a check-in or
+  /// a follow-up, chosen and written in one call from [request]: the time
+  /// now, the chats on Home and the summaries of recently deleted ones.
+  ///
+  /// Throws as the other calls do, and [FormatException] for a reply that
+  /// cannot be read or has no message.
+  Future<GreetingOpenerReply> writeOpener(String request) async {
+    final reply = await _call(
+      model: model,
+      systemPrompt: greetingOpenerPrompt,
+      messages: [ChatCompletionsMessage.user(request)],
+      stageLabel: 'partner_opener',
+      responseFormat: greetingOpenerResponseFormat(),
+    );
+    return parseGreetingOpener(reply);
+  }
+}
+
+/// Reads the kind and the message out of the opener reply.
+///
+/// Throws [FormatException] if the reply is not the JSON object asked for
+/// or its message is empty. A kind other than "follow_up" reads as a
+/// check-in.
+GreetingOpenerReply parseGreetingOpener(String reply) {
+  final start = reply.indexOf('{');
+  final end = reply.lastIndexOf('}');
+  if (start < 0 || end <= start) {
+    throw const FormatException('The opener reply is not JSON.');
+  }
+  final decoded = jsonDecode(reply.substring(start, end + 1));
+  if (decoded is! Map<String, Object?>) {
+    throw const FormatException('The opener reply is not an object.');
+  }
+  final opener = decoded['opener'];
+  if (opener is! String || opener.trim().isEmpty) {
+    throw const FormatException('The opener reply has no message.');
+  }
+  return GreetingOpenerReply(
+    followUp: decoded['kind'] == 'follow_up',
+    text: opener.trim(),
+  );
 }
 
 /// How many messages the learner has sent in [chat].

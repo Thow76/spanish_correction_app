@@ -40,7 +40,26 @@ abstract interface class ChatRepository {
   /// A chat in which the learner has sent nothing is not stored. If the
   /// store would then hold more than [maxChats], the chats that have gone
   /// longest without a change are deleted and returned in the result.
+  ///
+  /// If [chat] is the waiting greeting, now answered, it stops waiting:
+  /// from here on it is one of the chats (build step 5.3).
   Future<ChatSaveResult> saveChat(Chat chat);
+
+  /// The partner's greeting waiting above the Home list for an answer, or
+  /// null (build step 5.3). It is kept apart from the chats: a greeting
+  /// counts as one of the [maxChats] only once the learner answers it.
+  Future<Chat?> getWaitingGreeting();
+
+  /// Keeps [greeting] as the waiting greeting, in place of any other, or
+  /// clears it with null.
+  Future<void> setWaitingGreeting(Chat? greeting);
+
+  /// The moment the greeting times were last dealt with: a greeting
+  /// written, or a set time passed while one was already waiting. Null
+  /// before the first time (build step 5.3).
+  Future<DateTime?> getGreetingsHandledUntil();
+
+  Future<void> setGreetingsHandledUntil(DateTime when);
 
   /// Records that the first [turnCount] messages of the chat with this id
   /// have been through the check after a sitting (build step 4.1). The

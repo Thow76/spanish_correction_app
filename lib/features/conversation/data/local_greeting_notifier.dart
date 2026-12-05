@@ -24,7 +24,14 @@ class LocalGreetingNotifier
 
   /// The group Android files these notifications under in the phone's
   /// settings, where the learner can silence them.
-  static const channelId = 'partner_greetings';
+  ///
+  /// The greetings pop up at the top of the screen (high importance). The
+  /// first group, 'partner_greetings', only placed them quietly in the
+  /// notification list; Android fixes a group's importance once it is
+  /// made, so the greetings moved to a new group and the old one is
+  /// removed (build step 5.3).
+  static const channelId = 'partner_greetings_popup';
+  static const oldChannelId = 'partner_greetings';
   static const channelName = 'Partner greetings';
   static const channelDescription =
       'An invitation to chat at the times you set.';
@@ -40,10 +47,17 @@ class LocalGreetingNotifier
   /// a tap on a greeting.
   static const reminderPayload = 'practice_reminder';
 
+  /// The note a greeting carries, so a tap on it opens the greeting chat
+  /// (build step 5.3).
+  static const greetingPayload = 'partner_greeting';
+
   Future<bool>? _ready;
 
   /// Called when a practice reminder is tapped while the app is running.
   void Function()? _onReminderTap;
+
+  /// Called when a greeting is tapped while the app is running.
+  void Function()? _onGreetingTap;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => plugin
       .resolvePlatformSpecificImplementation<
@@ -61,17 +75,38 @@ class LocalGreetingNotifier
         // The app's own icon.
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
-      // A tap on a practice reminder opens Learn (build step L.7). A tap on
-      // a greeting just opens the app; step 5.3 makes it open the greeting
-      // chat.
+      // A tap on a practice reminder opens Learn (build step L.7); a tap
+      // on a greeting opens the greeting chat (build step 5.3).
       onDidReceiveNotificationResponse: (response) {
         if (response.payload == reminderPayload) {
           _onReminderTap?.call();
+        } else if (response.payload == greetingPayload) {
+          _onGreetingTap?.call();
         }
       },
     );
+    try {
+      await _android!.deleteNotificationChannel(channelId: oldChannelId);
+    } catch (_) {
+      // Left in the phone's settings; it is no longer used.
+    }
     return true;
   }();
+
+  /// To the minute when the phone allows it (Settings, Apps, Corregir,
+  /// "Alarms and reminders"); otherwise close to the set time, which
+  /// Android may put back by several minutes, up to an hour for a time
+  /// set far ahead (build step 5.3).
+  Future<AndroidScheduleMode> _greetingScheduleMode() async {
+    try {
+      if (await _android!.canScheduleExactNotifications() ?? false) {
+        return AndroidScheduleMode.exactAllowWhileIdle;
+      }
+    } catch (_) {
+      // Close to the time, then.
+    }
+    return AndroidScheduleMode.inexactAllowWhileIdle;
+  }
 
   @override
   Future<bool> askPermission() async {
@@ -98,6 +133,7 @@ class LocalGreetingNotifier
       id: greeting.id,
       title: greetingNotificationTitle,
       body: greeting.invitation,
+      payload: greetingPayload,
       // The exact moment, worked out from the phone's own clock, handed
       // over in universal time so no list of time zones is needed.
       scheduledDate: tz.TZDateTime.from(greeting.when, tz.UTC),
@@ -106,12 +142,14 @@ class LocalGreetingNotifier
           channelId,
           channelName,
           channelDescription: channelDescription,
+          // Pops up at the top of the screen, not only in the list.
+          importance: Importance.high,
+          priority: Priority.high,
         ),
       ),
-      // Close to the set time rather than exact to the minute, which would
-      // need a further permission (the build plan makes exact timing
-      // optional). It still arrives when the phone is resting.
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      // Exact to the minute where the phone allows it, otherwise close to
+      // the set time. Either way it arrives when the phone is resting.
+      androidScheduleMode: await _greetingScheduleMode(),
     );
   }
 
@@ -140,14 +178,29 @@ class LocalGreetingNotifier
   }
 
   @override
-  Future<bool> openedByReminder() async {
+  Future<bool> openedByReminder() async =>
+      await _launchPayload() == reminderPayload;
+
+  @override
+  Future<bool> openedByGreeting() async =>
+      await _launchPayload() == greetingPayload;
+
+  @override
+  void listenForGreetingTaps(void Function() onTap) {
+    _onGreetingTap = onTap;
+  }
+
+  /// The note on the notification whose tap opened the app from closed, or
+  /// null when the app was opened some other way.
+  Future<String?> _launchPayload() async {
     if (!await _start()) {
-      return false;
+      return null;
     }
     final launch = await plugin.getNotificationAppLaunchDetails();
-    return launch != null &&
-        launch.didNotificationLaunchApp &&
-        launch.notificationResponse?.payload == reminderPayload;
+    if (launch == null || !launch.didNotificationLaunchApp) {
+      return null;
+    }
+    return launch.notificationResponse?.payload;
   }
 
   @override

@@ -138,6 +138,29 @@ class Chat {
     required DateTime now,
   }) => Chat(id: id, language: language, createdAt: now);
 
+  /// A chat the partner has started with [opener], its greeting at a time
+  /// the learner set (build step 5.3). [kind] is [ChatKind.checkIn] or
+  /// [ChatKind.followUp]. It waits above the Home list, and becomes one of
+  /// the five chats only once the learner answers it.
+  factory Chat.greeting({
+    required String id,
+    required Language language,
+    required ChatKind kind,
+    required String opener,
+    required DateTime now,
+  }) => Chat(
+    id: id,
+    language: language,
+    createdAt: now,
+    startedBy: ChatStarter.partner,
+    kind: kind,
+    turns: [ChatTurn.partner(text: opener, sentAt: now)],
+  );
+
+  /// Whether this is a greeting the learner has not answered yet.
+  bool get isUnansweredGreeting =>
+      startedBy == ChatStarter.partner && !hasLearnerTurn;
+
   factory Chat.fromJson(Map<String, Object?> json) {
     final createdAt = _readDate(json['createdAt']);
     final rawTurns = json['turns'];

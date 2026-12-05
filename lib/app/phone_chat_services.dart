@@ -2,6 +2,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../features/conversation/application/chat_microphone.dart';
 import '../features/conversation/application/chat_services.dart';
+import '../features/conversation/application/greeting_opener.dart';
 import '../features/conversation/application/recorded_speech.dart';
 import '../features/conversation/application/sitting_check.dart';
 import '../features/conversation/application/streamed_speech.dart';
@@ -33,9 +34,15 @@ ChatServices phoneChatServices(
 }) {
   final repository = FileChatRepository();
   final openAi = OpenAiChatCompletionsClient(apiKey: config.openAiApiKey);
+  final partner = PartnerClient.openAi(
+    openAi,
+    model: config.openAiPartnerModel,
+  );
   return ChatServices(
     repository: repository,
-    partner: PartnerClient.openAi(openAi, model: config.openAiPartnerModel),
+    partner: partner,
+    // The partner's greeting chats (build step 5.3).
+    greetings: GreetingOpener(repository: repository, partner: partner),
     sittingCheck: SittingCheck(
       chats: repository,
       history: history,
