@@ -88,6 +88,9 @@ void main() {
 
     now = DateTime(2026, 12, 5, 18, 1);
     notifier.tapGreeting();
+    await tester.pump();
+    // On the way to the chat, the bar is hidden.
+    expect(find.byType(NavigationBar), findsNothing);
     await tester.pumpAndSettle();
 
     expect(find.byType(ChatScreen), findsOneWidget);
@@ -97,6 +100,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-back')));
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byKey(const ValueKey('home-greeting')), findsOneWidget);
   });
 }

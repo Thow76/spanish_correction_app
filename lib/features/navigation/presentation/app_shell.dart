@@ -93,6 +93,10 @@ class _AppShellState extends State<AppShell> {
   static const _learnIndex = 3;
 
   int _selectedIndex = 0;
+
+  /// True from a tap on a greeting until Home has opened its chat (step
+  /// 5.3). The bar and the icons at the top are hidden meanwhile.
+  bool _greetingOpening = false;
   bool _skipLanguageSelection = false;
 
   /// The chat microphone's setting, "Show my words as I speak" (decision
@@ -119,6 +123,7 @@ class _AppShellState extends State<AppShell> {
     final chatWanted = widget.greetingNotifications?.chatWanted;
     if (chatWanted != null && chatWanted.value && _hasHome) {
       _selectedIndex = 0;
+      _greetingOpening = true;
     }
     chatWanted?.addListener(_onChatWanted);
     // Load History and Saved for this language, so the dot is right as soon
@@ -146,9 +151,18 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     Navigator.of(context).popUntil((route) => route.isFirst);
-    if (_selectedIndex != 0) {
-      setState(() => _selectedIndex = 0);
-      widget.newItemsMarker.setOpenTab(_markedTabAt(0), widget.language);
+    setState(() {
+      _selectedIndex = 0;
+      _greetingOpening = true;
+    });
+    widget.newItemsMarker.setOpenTab(_markedTabAt(0), widget.language);
+  }
+
+  /// Home has opened the greeting chat, or found none: the bar comes back
+  /// under it.
+  void _onGreetingOpened() {
+    if (mounted && _greetingOpening) {
+      setState(() => _greetingOpening = false);
     }
   }
 
@@ -234,6 +248,7 @@ class _AppShellState extends State<AppShell> {
           chatServices: widget.chatServices,
           language: widget.language,
           greetingWanted: widget.greetingNotifications?.chatWanted,
+          onGreetingOpened: _onGreetingOpened,
         )
       else
         WriteScreen(
@@ -271,90 +286,102 @@ class _AppShellState extends State<AppShell> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        actions: [
-          IconButton(
-            key: const ValueKey('open-profile'),
-            tooltip: 'Your profile',
-            icon: const Icon(
-              Icons.person_outline,
-              color: AppColors.textSecondary,
+      // While a tapped greeting opens, nothing but the background shows, so
+      // the tap lands on the chat with no screen flashing first (step 5.3).
+      appBar: _greetingOpening
+          ? null
+          : AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              actions: [
+                IconButton(
+                  key: const ValueKey('open-profile'),
+                  tooltip: 'Your profile',
+                  icon: const Icon(
+                    Icons.person_outline,
+                    color: AppColors.textSecondary,
+                  ),
+                  onPressed: _openProfile,
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  onPressed: _openSettings,
+                ),
+              ],
             ),
-            onPressed: _openProfile,
-          ),
-          IconButton(
-            icon: const Icon(
-              Icons.settings_outlined,
-              color: AppColors.textSecondary,
-            ),
-            onPressed: _openSettings,
-          ),
-        ],
-      ),
       body: screens[_selectedIndex],
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          backgroundColor: AppColors.background,
-          indicatorColor: AppColors.cyan.withValues(alpha: 0.12),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return TextStyle(
-              color: selected ? AppColors.cyan : AppColors.textSecondary,
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            );
-          }),
-          iconTheme: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return IconThemeData(
-              color: selected ? AppColors.cyan : AppColors.textSecondary,
-              size: 22,
-            );
-          }),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) {
-            setState(() => _selectedIndex = index);
-            widget.newItemsMarker.setOpenTab(
-              _markedTabAt(index),
-              widget.language,
-            );
-          },
-          destinations: [
-            if (_hasHome)
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Home',
-              )
-            else
-              const NavigationDestination(
-                icon: Icon(Icons.edit_outlined),
-                selectedIcon: Icon(Icons.edit),
-                label: 'Write',
+      bottomNavigationBar: _greetingOpening
+          ? null
+          : NavigationBarTheme(
+              data: NavigationBarThemeData(
+                backgroundColor: AppColors.background,
+                indicatorColor: AppColors.cyan.withValues(alpha: 0.12),
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    color: selected ? AppColors.cyan : AppColors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  );
+                }),
+                iconTheme: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return IconThemeData(
+                    color: selected ? AppColors.cyan : AppColors.textSecondary,
+                    size: 22,
+                  );
+                }),
               ),
-            NavigationDestination(
-              icon: _iconWithDot(Icons.history_outlined, MarkedTab.history),
-              selectedIcon: _iconWithDot(Icons.history, MarkedTab.history),
-              label: 'History',
+              child: NavigationBar(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: (index) {
+                  setState(() => _selectedIndex = index);
+                  widget.newItemsMarker.setOpenTab(
+                    _markedTabAt(index),
+                    widget.language,
+                  );
+                },
+                destinations: [
+                  if (_hasHome)
+                    const NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(Icons.home),
+                      label: 'Home',
+                    )
+                  else
+                    const NavigationDestination(
+                      icon: Icon(Icons.edit_outlined),
+                      selectedIcon: Icon(Icons.edit),
+                      label: 'Write',
+                    ),
+                  NavigationDestination(
+                    icon: _iconWithDot(
+                      Icons.history_outlined,
+                      MarkedTab.history,
+                    ),
+                    selectedIcon: _iconWithDot(
+                      Icons.history,
+                      MarkedTab.history,
+                    ),
+                    label: 'History',
+                  ),
+                  NavigationDestination(
+                    icon: _iconWithDot(Icons.bookmark_border, MarkedTab.saved),
+                    selectedIcon: _iconWithDot(Icons.bookmark, MarkedTab.saved),
+                    label: 'Saved',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.school_outlined),
+                    selectedIcon: Icon(Icons.school),
+                    label: 'Learn',
+                  ),
+                ],
+              ),
             ),
-            NavigationDestination(
-              icon: _iconWithDot(Icons.bookmark_border, MarkedTab.saved),
-              selectedIcon: _iconWithDot(Icons.bookmark, MarkedTab.saved),
-              label: 'Saved',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.school_outlined),
-              selectedIcon: Icon(Icons.school),
-              label: 'Learn',
-            ),
-          ],
-        ),
-      ),
     );
   }
 

@@ -154,6 +154,23 @@ void main() {
     expect(find.byKey(const ValueKey('chat-partner-writing')), findsNothing);
   });
 
+  testWidgets('a tap that opened the app shows no chat list on the way to '
+      'the chat', (tester) async {
+    greetingWanted.value = true;
+    partner.holdOpener = Completer<void>();
+    await pumpHome(tester);
+    // Every frame until the chat is open shows only the background.
+    for (var i = 0; i < 6 && find.byType(ChatScreen).evaluate().isEmpty; i++) {
+      expect(find.byKey(const ValueKey('home-chat-list')), findsNothing);
+      expect(find.text('Chats'), findsNothing);
+      await tester.pump();
+    }
+    expect(find.byType(ChatScreen), findsOneWidget);
+    partner.holdOpener!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(partner.opener), findsOneWidget);
+  });
+
   testWidgets('offline, the chat opens with the fixed line', (tester) async {
     partner.openerFails = true;
     await pumpHome(tester);

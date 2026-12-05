@@ -31,6 +31,7 @@ class HomeScreen extends StatefulWidget {
     this.chatServices,
     this.language = Language.spanish,
     this.greetingWanted,
+    this.onGreetingOpened,
     super.key,
   });
 
@@ -48,6 +49,10 @@ class HomeScreen extends StatefulWidget {
   /// the greeting chat and set it back to false (build step 5.3).
   final ValueNotifier<bool>? greetingWanted;
 
+  /// Called once a tapped greeting's chat is open over Home, or no
+  /// greeting was found to open (step 5.3).
+  final VoidCallback? onGreetingOpened;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -61,6 +66,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// True while the partner writes a greeting (step 5.3).
   bool _writingGreeting = false;
 
+  /// True from a tap on a greeting until its chat is open: Home shows only
+  /// its background meanwhile, so nothing flashes before the chat.
+  bool _openingGreeting = false;
+
   @override
   void initState() {
     super.initState();
@@ -68,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.greetingWanted?.addListener(_onGreetingWanted);
     _loadChats();
     if (widget.greetingWanted?.value ?? false) {
+      _openingGreeting = true;
       _onGreetingWanted();
     } else {
       _checkGreeting();
@@ -133,6 +143,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final wanted = widget.greetingWanted;
     if (wanted == null || !wanted.value) return;
     wanted.value = false;
+    if (mounted && !_openingGreeting) {
+      setState(() => _openingGreeting = true);
+    }
     // After this frame, so the bottom bar has finished bringing Home to
     // the front.
     WidgetsBinding.instance
@@ -142,25 +155,43 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _openGreeting() async {
     final greetings = widget.chatServices?.greetings;
-    if (greetings == null || !mounted) return;
+    if (greetings == null || !mounted) {
+      _greetingShown();
+      return;
+    }
     await greetings.startIfDue(widget.language);
     final writing = greetings.writing;
     if (writing != null) {
       final checking = _checkGreeting();
-      await _openChat(null, writing);
+      await _openChat(null, writing, true);
       await checking;
       return;
     }
     final waiting = await greetings.waitingGreeting(widget.language);
     if (waiting != null && mounted) {
-      await _openChat(waiting);
+      await _openChat(waiting, null, true);
+    } else {
+      _greetingShown();
     }
+  }
+
+  /// The tapped greeting's chat is open (or there was none): Home and the
+  /// bar may show again underneath.
+  void _greetingShown() {
+    if (mounted && _openingGreeting) {
+      setState(() => _openingGreeting = false);
+    }
+    widget.onGreetingOpened?.call();
   }
 
   /// Opens [chat], or an empty chat for the learner to start when there is
   /// none, or, with [openerBeingWritten], the greeting the partner is
   /// writing. The list is read again when they come back.
-  Future<void> _openChat([Chat? chat, Future<Chat>? openerBeingWritten]) async {
+  Future<void> _openChat([
+    Chat? chat,
+    Future<Chat>? openerBeingWritten,
+    bool instant = false,
+  ]) async {
     final services = widget.chatServices;
     if (services == null) return;
     final opened =
@@ -171,15 +202,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           sittingCheck: services.sittingCheck,
           now: services.now,
         ).newChat(widget.language);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(
-          chat: opened,
-          services: services,
-          openerBeingWritten: openerBeingWritten,
-        ),
-      ),
+    Widget page(BuildContext _) => ChatScreen(
+      chat: opened,
+      services: services,
+      openerBeingWritten: openerBeingWritten,
     );
+    // A tapped greeting opens with no slide, straight onto the chat.
+    final pushed = Navigator.of(context).push(
+      instant
+          ? PageRouteBuilder<void>(
+              transitionDuration: Duration.zero,
+              reverseTransitionDuration: Duration.zero,
+              pageBuilder: (context, _, _) => page(context),
+            )
+          : MaterialPageRoute<void>(builder: page),
+    );
+    if (instant) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _greetingShown());
+    }
+    await pushed;
     await _loadChats();
   }
 
@@ -195,6 +236,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_openingGreeting) {
+      return const SizedBox.expand(
+        key: ValueKey('home-opening-greeting'),
+        child: ColoredBox(color: AppColors.background),
+      );
+    }
     final services = widget.chatServices;
     return SafeArea(
       child: Center(
