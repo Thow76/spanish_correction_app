@@ -188,7 +188,10 @@ String correctAnswerText(Question question) {
   final first = question.answers.isEmpty ? '' : question.answers.first;
   return switch (question.game) {
     GameType.chooseCorrection => question.correctedSentence ?? first,
-    GameType.fillGap => question.prompt.replaceFirst(gapMarker, first),
+    GameType.fillGap =>
+      question.prompt
+          .replaceFirst(RegExp(r'^\s*\(new example\)\s*'), '')
+          .replaceFirst(gapMarker, first),
     GameType.repair || GameType.spotError => first,
     GameType.order => question.withFixedEnds(first),
     GameType.translate => first,

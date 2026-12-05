@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../shared/design/app_colors.dart';
+import '../../../practice/domain/ai_questions.dart' show newExampleLabel;
 import '../../../practice/domain/answer_check.dart';
 import '../../../practice/domain/game_play.dart';
 import 'game_frame.dart';
@@ -72,16 +73,27 @@ class _FillGapState extends State<FillGapScreen> {
   @override
   Widget build(BuildContext context) {
     final q = widget.question;
-    final parts = gapParts(q.prompt);
-    // The gap: empty, then the picked option, then the right words.
-    final String fill;
+    // The questions the AI writes are new sentences; the label says so on
+    // the card, and is taken off the sentence itself.
+    final isNewExample = q.prompt.trimLeft().startsWith(newExampleLabel);
+    final parts = gapParts(
+      isNewExample
+          ? q.prompt.trimLeft().substring(newExampleLabel.length).trimLeft()
+          : q.prompt,
+    );
+    // The gap: an empty slot, then the picked option or what is typed,
+    // then the right words.
+    final String? fill;
     if (_checked) {
       fill = q.answers.isEmpty ? '' : q.answers.first;
     } else if (_optionMode && _chosen != null) {
       fill = _chosen!;
+    } else if (!_optionMode && _controller.text.trim().isNotEmpty) {
+      fill = _controller.text.trim();
     } else {
-      fill = '   ';
+      fill = null;
     }
+    final gapColour = _checked ? AppColors.mint : AppColors.cyan;
     return GameFrame(
       question: q,
       current: widget.current,
@@ -91,19 +103,35 @@ class _FillGapState extends State<FillGapScreen> {
       onButton: _checked ? widget.onNext : (_canCheck ? _check : null),
       children: [
         PromptCard(
+          label: isNewExample ? 'New example' : null,
           child: Text.rich(
             TextSpan(
               style: promptTextStyle,
               children: [
                 TextSpan(text: parts.before),
-                TextSpan(
-                  text: fill,
-                  style: TextStyle(
-                    color: _checked ? AppColors.mint : AppColors.cyan,
-                    fontWeight: FontWeight.w600,
-                    decoration: TextDecoration.underline,
-                    decorationColor: _checked ? AppColors.mint : AppColors.cyan,
-                    decorationThickness: 2,
+                // The gap is a slot with its own width, fill and underline
+                // (the web games' gap slot), so it shows when it is empty.
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: Container(
+                    key: const ValueKey('game-gap-slot'),
+                    constraints: const BoxConstraints(minWidth: 56),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: gapColour.withValues(alpha: 0.12),
+                      border: Border(
+                        bottom: BorderSide(color: gapColour, width: 2),
+                      ),
+                    ),
+                    child: Text(
+                      fill ?? '\u00A0',
+                      textAlign: TextAlign.center,
+                      style: promptTextStyle.copyWith(
+                        color: gapColour,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
                 TextSpan(text: parts.after),

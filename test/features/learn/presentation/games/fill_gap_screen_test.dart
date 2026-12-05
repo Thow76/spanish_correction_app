@@ -74,4 +74,38 @@ void main() {
     expect(log.outcomes.single.correct, isFalse);
     expect(log.outcomes.single.answer, 'de');
   });
+
+  testWidgets('the empty gap is a slot that can be seen, and a new example '
+      'is labelled on the card, not in the sentence', (tester) async {
+    final q = Question(
+      id: 'N-s2',
+      game: GameType.fillGap,
+      category: 'Subjunctive',
+      type: QuestionType.grammar,
+      prompt: '(new example) Mi médico me recomienda que ___ más.',
+      answers: const ['duerma'],
+      options: const ['duerma', 'duermo', 'dormir'],
+    );
+    await pumpGame(
+      tester,
+      FillGapScreen(question: q, current: 1, total: 1, onNext: () {}),
+    );
+
+    final slot = find.byKey(const ValueKey('game-gap-slot'));
+    expect(slot, findsOneWidget);
+    expect(tester.getSize(slot).width, greaterThanOrEqualTo(56));
+    expect(find.text('New example'), findsOneWidget);
+    expect(allText(tester), isNot(contains('(new example)')));
+    expect(allText(tester), contains('Mi médico me recomienda que '));
+
+    // The picked option shows in the gap.
+    await tester.tap(find.byKey(const ValueKey('game-option-duermo')));
+    await tester.pump();
+    expect(
+      find.descendant(of: slot, matching: find.text('duermo')),
+      findsOneWidget,
+    );
+    await tapButton(tester);
+    expect(shownRightAnswer(tester), 'Mi médico me recomienda que duerma más.');
+  });
 }
