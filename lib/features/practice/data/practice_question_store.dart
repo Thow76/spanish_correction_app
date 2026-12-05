@@ -233,9 +233,19 @@ class PracticeQuestionStore {
                 (row) => OrderingTerm(expression: row.id),
               ]))
             .get();
+    // The message the mistake came from, for the result after each answer
+    // (Andrew, 5 Dec 2026). Added here rather than stored, so questions
+    // written before have it too.
+    final item = await (_database.select(
+      _database.practiceItems,
+    )..where((row) => row.id.equals(itemId))).getSingleOrNull();
+    final context = item?.contextText.trim() ?? '';
     return [
       for (final row in rows)
-        questionFromJson(jsonDecode(row.body) as Map<String, dynamic>),
+        questionFromJson({
+          ...jsonDecode(row.body) as Map<String, dynamic>,
+          if (context.isNotEmpty) 'context': context,
+        }),
     ];
   }
 

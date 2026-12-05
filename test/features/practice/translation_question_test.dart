@@ -267,10 +267,14 @@ void main() {
       expect(checkTranslation(question, 'sobre cambiar'), isFalse);
     });
 
-    test('only the marked part is asked for: the whole sentence is not '
-        'the answer', () {
+    test('he may translate the whole sentence: it is right when it holds '
+        'the saved correction (Andrew, 5 Dec 2026)', () {
       expect(
         checkTranslation(question, 'Estoy pensando en cambiar de trabajo.'),
+        isTrue,
+      );
+      expect(
+        checkTranslation(question, 'Estoy pensando de cambiar de trabajo.'),
         isFalse,
       );
     });

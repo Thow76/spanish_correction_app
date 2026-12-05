@@ -128,7 +128,11 @@ class _OrderState extends State<OrderScreen> {
           ],
         ),
         if (_checked)
-          GameResult(correct: _correct, answer: correctAnswerText(q)),
+          GameResult(
+            correct: _correct,
+            answer: correctAnswerText(q),
+            question: q,
+          ),
       ],
     );
   }

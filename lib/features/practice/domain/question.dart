@@ -288,6 +288,7 @@ class Question {
     this.meaning,
     this.focus,
     this.hint,
+    this.context,
     LadderStage? stage,
     String? item,
     this.unlocksAfter,
@@ -439,6 +440,12 @@ class Question {
   /// "Think about the subjunctive". `null` when absent or blank.
   final String? hint;
 
+  /// Optional: the whole message the mistake came from, shown after
+  /// answering for context. Not stored with the question: the app adds it
+  /// from the mistake when the questions are read. `null` when there is
+  /// none (for example mistakes imported from the old sheet).
+  final String? context;
+
   /// True when there are options to choose from (always for
   /// `choose_correction`; `fill_gap` with options).
   bool get hasOptions => options != null && options!.isNotEmpty;
@@ -494,6 +501,7 @@ class Question {
       if (meaning != null) 'meaning': meaning,
       if (focus != null) 'focus': focus,
       if (hint != null) 'hint': hint,
+      if (context != null) 'context': context,
       'stage': stage.jsonValue,
       if (item != id) 'item': item,
       if (unlocksAfter != null) 'unlocks_after': unlocksAfter,

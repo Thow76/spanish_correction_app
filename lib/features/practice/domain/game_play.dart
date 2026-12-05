@@ -262,3 +262,139 @@ String correctAnswerText(Question question) {
     ].join(' · '),
   };
 }
+
+/// The sentences of [text]: split after . ! ? or a line break, each kept
+/// with its own punctuation.
+List<String> splitSentences(String text) => [
+  for (final s in text.split(RegExp(r'(?<=[.!?…])\s+|\n+')))
+    if (s.trim().isNotEmpty) s.trim(),
+];
+
+/// Messages up to this many words are shown whole after an answer.
+const int contextWholeMaxWords = 60;
+
+/// What the result shows of the message a mistake came from (Andrew, 5 Dec
+/// 2026): the whole message when it is short; otherwise the sentence that
+/// holds the mistake, with one sentence either side, so a long message
+/// does not bury it. [isWhole] says whether that is all of it.
+///
+/// The sentence is the one sharing most words with [near] (the question's
+/// own sentence).
+({String excerpt, bool isWhole}) contextExcerpt(String message, String near) {
+  final text = message.trim();
+  final words = text.split(RegExp(r'\s+')).length;
+  final sentences = splitSentences(text);
+  if (words <= contextWholeMaxWords || sentences.length <= 3) {
+    return (excerpt: text, isWhole: true);
+  }
+  final nearWords = {
+    for (final w in sentenceWords(near.replaceAll(gapMarker, ' ')))
+      if (wordKey(w).isNotEmpty) wordKey(w),
+  };
+  var best = 0;
+  var bestScore = -1;
+  for (var i = 0; i < sentences.length; i++) {
+    final score = sentenceWords(
+      sentences[i],
+    ).where((w) => nearWords.contains(wordKey(w))).length;
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  final from = best == 0 ? 0 : best - 1;
+  final to = best == sentences.length - 1 ? best : best + 1;
+  final excerpt = [
+    if (from > 0) '…',
+    ...sentences.sublist(from, to + 1),
+    if (to < sentences.length - 1) '…',
+  ].join(' ');
+  return (excerpt: excerpt, isWhole: false);
+}
+
+/// The explanation line for the result: the rule and its meaning when the
+/// question has them, and the short explanation when it adds something.
+List<String> resultExplanation(Question question) {
+  final rule = question.rule?.trim() ?? '';
+  final meaning = question.meaning?.trim() ?? '';
+  final explanation = question.explanation.trim();
+  return [
+    if (rule.isNotEmpty && meaning.isNotEmpty)
+      '$rule: $meaning'
+    else if (rule.isNotEmpty)
+      rule
+    else if (meaning.isNotEmpty)
+      meaning,
+    if (explanation.isNotEmpty && explanation != rule && explanation != meaning)
+      explanation,
+  ];
+}
+
+/// Translation (Andrew, 5 Dec 2026): only the English sentence that holds
+/// the highlighted part, never a whole long message. [runs] cut to the
+/// sentence or sentences around the marked runs, from the end of the
+/// sentence before the first mark to the end of the sentence holding the
+/// last. Unchanged when nothing is marked.
+List<PromptRun> sentenceAroundMarks(List<PromptRun> runs) => _aroundMarks(
+  runs,
+  RegExp(r'[.!?…](?=\s)|\n'),
+  RegExp(r'[.!?…](?=\s|$)|\n'),
+);
+
+/// Translation's "Show the paragraph": [runs] cut to the paragraph (text
+/// between blank lines) that holds the marked runs.
+List<PromptRun> paragraphAroundMarks(List<PromptRun> runs) =>
+    _aroundMarks(runs, RegExp(r'\n\s*\n'), RegExp(r'\n\s*\n'));
+
+List<PromptRun> _aroundMarks(
+  List<PromptRun> runs,
+  RegExp startBoundary,
+  RegExp endBoundary,
+) {
+  final firstMark = runs.indexWhere((r) => r.marked);
+  if (firstMark < 0) return runs;
+  final lastMark = runs.lastIndexWhere((r) => r.marked);
+  // Text before the first mark: keep only what follows its last boundary.
+  final before = runs.sublist(0, firstMark).map((r) => r.text).join();
+  final startMatches = startBoundary.allMatches(before).toList();
+  final head = startMatches.isEmpty
+      ? before
+      : before.substring(startMatches.last.end).trimLeft();
+  // Text after the last mark: keep up to its first boundary.
+  final after = runs.sublist(lastMark + 1).map((r) => r.text).join();
+  final endMatch = endBoundary.firstMatch(after);
+  final tail = endMatch == null
+      ? after
+      : after.substring(0, endMatch.end).trimRight();
+  return [
+    if (head.isNotEmpty) PromptRun(head, marked: false),
+    ...runs.sublist(firstMark, lastMark + 1),
+    if (tail.isNotEmpty) PromptRun(tail, marked: false),
+  ];
+}
+
+/// The paragraph of [message] (text between blank lines) that shares most
+/// words with [near], or null when the message is one paragraph.
+String? paragraphAround(String message, String near) {
+  final paragraphs = [
+    for (final p in message.trim().split(RegExp(r'\n\s*\n')))
+      if (p.trim().isNotEmpty) p.trim(),
+  ];
+  if (paragraphs.length < 2) return null;
+  final nearWords = {
+    for (final w in sentenceWords(near.replaceAll(gapMarker, ' ')))
+      if (wordKey(w).isNotEmpty) wordKey(w),
+  };
+  var best = paragraphs.first;
+  var bestScore = -1;
+  for (final p in paragraphs) {
+    final score = sentenceWords(
+      p,
+    ).where((w) => nearWords.contains(wordKey(w))).length;
+    if (score > bestScore) {
+      best = p;
+      bestScore = score;
+    }
+  }
+  return best;
+}

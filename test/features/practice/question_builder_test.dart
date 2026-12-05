@@ -157,7 +157,10 @@ void main() {
         originalEnd: 6,
       );
       expect(findChange(first)!.writtenWords, 'en');
-      expect(findChange(first)!.writtenWindow, 'Voy en la playa con mis amigos.');
+      expect(
+        findChange(first)!.writtenWindow,
+        'Voy en la playa con mis amigos.',
+      );
     });
 
     test('positions inside a longer phrase are widened to whole words and '
@@ -194,7 +197,7 @@ void main() {
 
   group('how much is shown', () {
     test('the numbers are named', () {
-      expect(wholeSentenceMaxWords, 15);
+      expect(sentenceMaxWords, 40);
       expect(windowWordsBefore, 6);
       expect(windowWordsAfter, 6);
       expect(fillGapMaxAnswerWords, 6);
@@ -202,48 +205,47 @@ void main() {
       expect(matchRoundMaxPairs, 5);
     });
 
-    test('a sentence of 15 words is shown whole', () {
+    test('a long sentence is shown whole, never cut off (Andrew, '
+        '5 Dec 2026)', () {
       const corrected =
-          'Mañana voy a la playa con mis amigos y con toda la familia de Ana.';
-      expect(sentenceWords(corrected), hasLength(wholeSentenceMaxWords));
+          'Mañana voy a la playa con mis amigos y con toda la familia de Ana '
+          'porque hace muy buen tiempo y queremos nadar un rato.';
       final change = findChange(
         mistake(corrected.replaceFirst(' a ', ' en '), corrected),
       )!;
       expect(change.correctedWindow, corrected);
     });
 
-    test('a sentence of 16 words gets a window: 6 words before and 6 '
-        'after the change', () {
-      const corrected =
-          'uno dos tres cuatro cinco seis siete ocho nueve diez once doce '
-          'trece catorce quince dieciséis';
-      expect(sentenceWords(corrected), hasLength(16));
+    test('a sentence over 40 words is cut only at a comma, with at least '
+        '6 words either side', () {
+      final words = [for (var i = 1; i <= 45; i++) 'p$i'];
+      words[9] = 'p10,';
+      words[29] = 'p30,';
+      final corrected = '${words.join(' ')}.';
       final change = findChange(
-        mistake(corrected.replaceFirst('ocho', 'ochenta'), corrected),
+        mistake(corrected.replaceFirst('p20 ', 'p20x '), corrected),
       )!;
-      expect(change.before, ['dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete']);
-      expect(change.correctedWords, 'ocho');
-      expect(change.after, ['nueve', 'diez', 'once', 'doce', 'trece', 'catorce']);
+      expect(change.correctedWindow, words.sublist(10, 30).join(' '));
     });
 
-    test('the window is cut at a sentence end before the change', () {
+    test('only the sentence that holds the change, in full', () {
       final change = findChange(longSentence)!;
-      expect(
-        change.correctedWindow,
-        'Después nosotros fuimos a la playa con unos amigos de',
-      );
+      const sentence =
+          'Después nosotros fuimos a la playa con unos amigos de la '
+          'universidad y comimos allí.';
+      expect(change.correctedWindow, sentence);
       final built = build(longSentence);
       expect(
         built.forGame(GameType.fillGap)!.prompt,
-        'Después nosotros fuimos ___ la playa con unos amigos de',
+        sentence.replaceFirst(' a la', ' ___ la'),
       );
       expect(
         built.forGame(GameType.spotError)!.prompt,
-        'Después nosotros fuimos en la playa con unos amigos de',
+        sentence.replaceFirst(' a la', ' en la'),
       );
     });
 
-    test('the window is cut at a sentence end after the change', () {
+    test('a change near the end of a sentence still shows all of it', () {
       final change = findChange(
         mistake(
           longWritten.replaceFirst('comimos allí', 'comemos allí'),
@@ -254,7 +256,8 @@ void main() {
       )!;
       expect(
         change.correctedWindow,
-        'unos amigos de la universidad y comimos allí.',
+        'Después nosotros fuimos a la playa con unos amigos de la '
+        'universidad y comimos allí.',
       );
     });
 
@@ -265,8 +268,14 @@ void main() {
       final change = findChange(
         mistake(corrected.replaceFirst('hermana.', 'hermana mía.'), corrected),
       )!;
-      expect(change.correctedWindow, 'fui al mercado con mi hermana.');
-      expect(change.writtenWindow, 'fui al mercado con mi hermana mía.');
+      expect(
+        change.correctedWindow,
+        'Ayer por la mañana fui al mercado con mi hermana.',
+      );
+      expect(
+        change.writtenWindow,
+        'Ayer por la mañana fui al mercado con mi hermana mía.',
+      );
     });
 
     test('removed words that started a sentence belong to that sentence', () {
@@ -276,8 +285,11 @@ void main() {
       final change = findChange(
         mistake(corrected.replaceFirst('Fuimos', 'Nosotros fuimos'), corrected),
       )!;
-      expect(change.correctedWindow, 'Fuimos a la playa con unos');
-      expect(change.writtenWindow, 'Nosotros Fuimos a la playa con unos');
+      expect(change.correctedWindow, 'Fuimos a la playa con unos amigos.');
+      expect(
+        change.writtenWindow,
+        'Nosotros Fuimos a la playa con unos amigos.',
+      );
     });
   });
 
@@ -435,7 +447,8 @@ void main() {
       final built = build(addedAtEnd);
       expect(built.forGame(GameType.chooseCorrection), isNull);
       expect(
-        built.skipped.singleWhere((s) => s.game == GameType.chooseCorrection)
+        built.skipped
+            .singleWhere((s) => s.game == GameType.chooseCorrection)
             .reason,
         contains('only one option'),
       );
@@ -486,7 +499,7 @@ void main() {
       expect(sentenceWords(q.prompt), hasLength(orderWindowSize));
       expect(q.prompt, 'Después nosotros fuimos a la playa con unos');
       expect(q.fixedStart, isNull);
-      expect(q.fixedEnd, 'amigos de');
+      expect(q.fixedEnd, 'amigos de la universidad y comimos allí.');
       expect(
         q.withFixedEnds(q.answers.first),
         findChange(longSentence)!.correctedWindow,
@@ -693,7 +706,10 @@ void main() {
         matchRoundProblem(round([...good.take(3), const MatchPair('de', 'a')])),
         contains('twice'),
       );
-      expect(matchRoundProblem(round(good.take(3).toList())), contains('not 3'));
+      expect(
+        matchRoundProblem(round(good.take(3).toList())),
+        contains('not 3'),
+      );
     });
   });
 
@@ -816,7 +832,9 @@ void main() {
 
     test('a choice question with two right options, or none, fails', () {
       final change = findChange(wrongPreposition)!;
-      final choose = build(wrongPreposition).forGame(GameType.chooseCorrection)!;
+      final choose = build(
+        wrongPreposition,
+      ).forGame(GameType.chooseCorrection)!;
       expect(
         builtQuestionProblem(copy(choose, options: ['a', 'A.', 'en']), change),
         contains('exactly one right option'),
@@ -882,9 +900,31 @@ void main() {
     test('made-up sentences with random changes never break the rules: '
         'whatever is returned passes the check', () {
       const pool = [
-        'Voy', 'a', 'la', 'playa.', 'en', '¿Qué', 'tal?', 'está', 'esta',
-        'casa,', 'con', 'mis', 'amigos', '«hola»', 'y', '(bien).', 'que',
-        'el', 'Ana', '¡Vale!', '?', '...', 'de', 'muy', 'tarde;',
+        'Voy',
+        'a',
+        'la',
+        'playa.',
+        'en',
+        '¿Qué',
+        'tal?',
+        'está',
+        'esta',
+        'casa,',
+        'con',
+        'mis',
+        'amigos',
+        '«hola»',
+        'y',
+        '(bien).',
+        'que',
+        'el',
+        'Ana',
+        '¡Vale!',
+        '?',
+        '...',
+        'de',
+        'muy',
+        'tarde;',
       ];
       final random = Random(42);
       var builtCount = 0;

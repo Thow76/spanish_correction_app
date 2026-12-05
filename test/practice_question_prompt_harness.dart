@@ -5,8 +5,9 @@
 // mistake. No app code calls this.
 //
 // What the code decides, never the AI (P.7's rules, kept):
-// - how much of his sentence is shown (the whole sentence up to 15 words,
-//   otherwise 6 words either side of the change, cut at a sentence end);
+// - how much of his sentence is shown (the complete sentence that holds
+//   the change, never a cut-off piece; only a sentence over 40 words is
+//   shortened, at a comma);
 // - which words are marked (only the changed words, widened to whole
 //   words; for Choose a correction one stretch from the first change to
 //   the last);
@@ -582,12 +583,11 @@ void main() {
       expect(part.boldCorrected, 'fui a la tienda y compré pan para');
     });
 
-    test('a long sentence shows only part of it', () {
+    test('a long sentence is shown whole, never cut off', () {
       final part = partOf('made-up-long-sentence');
-      expect(wordCount(part.window), lessThanOrEqualTo(13));
-      expect(part.window, contains('muy rica'));
+      expect(part.window, startsWith('La semana pasada'));
+      expect(part.window, endsWith('muy rica pero un poco cara.'));
       expect(part.choosePrompt, contains('**rico**'));
-      expect(part.window, isNot(startsWith('La semana pasada')));
     });
 
     test('a sentence with no change gets no questions, and says why', () {

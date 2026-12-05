@@ -175,6 +175,9 @@ class _SpotErrorState extends State<SpotErrorScreen> {
             semanticLabel: 'Fix the sentence',
             multiline: true,
           ),
+        // Only once he has said it needs fixing: his message shows the
+        // sentence as he wrote it, so earlier it would give the answer away.
+        if (_fixing) MoreContext(question: q),
         if (_hasHint && !_checked && !_hintShown)
           Align(
             alignment: Alignment.centerLeft,
@@ -196,6 +199,7 @@ class _SpotErrorState extends State<SpotErrorScreen> {
             correct: _correct,
             hinted: _hintShown,
             answer: correctAnswerText(q),
+            question: q,
           ),
       ],
     );

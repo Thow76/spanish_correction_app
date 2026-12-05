@@ -182,6 +182,7 @@ class _FillGapState extends State<FillGapScreen> {
             onSubmitted: (_) => _check(),
             semanticLabel: 'The missing word',
           ),
+        if (!_checked && !_optionMode) MoreContext(question: q),
         if (_firstTry != null && !_checked)
           GameNote(
             'Not quite. Hint: ${q.hint!.trim()}',
@@ -193,6 +194,7 @@ class _FillGapState extends State<FillGapScreen> {
             correct: _correct,
             hinted: _firstTry != null,
             answer: correctAnswerText(q),
+            question: q,
           ),
       ],
     );

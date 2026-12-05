@@ -8,6 +8,7 @@ import '../../../../shared/widgets/primary_action_button.dart';
 import '../../../corrections/domain/error_category.dart';
 import '../../../practice/domain/game_play.dart';
 import '../../../practice/domain/question.dart';
+import '../../../practice/domain/sentence_diff.dart';
 
 /// The parts every game screen shares (slice L, build step L.3; decision
 /// G10).
@@ -482,11 +483,12 @@ class GameAnswerField extends StatelessWidget {
 
 /// The result once a question is checked: whether it was right, and the
 /// right answer. Step L.4 adds the explanation and Show context.
-class GameResult extends StatelessWidget {
+class GameResult extends StatefulWidget {
   const GameResult({
     required this.correct,
     required this.answer,
     this.hinted = false,
+    this.question,
     super.key,
   });
 
@@ -496,14 +498,39 @@ class GameResult extends StatelessWidget {
   /// The right answer ([correctAnswerText]).
   final String answer;
 
+  /// The question answered. When given, the result also shows why (the
+  /// rule, its meaning and the explanation) and where the mistake came
+  /// from (the message, or the part of a long one around the mistake),
+  /// as the rulebook asks (Andrew, 5 Dec 2026).
+  final Question? question;
+
+  @override
+  State<GameResult> createState() => _GameResultState();
+}
+
+class _GameResultState extends State<GameResult> {
+  bool _wholeMessage = false;
+
+  static const _labelStyle = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 12,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final correct = widget.correct;
+    final q = widget.question;
     final color = correct ? AppColors.mint : AppColors.coral;
     final heading = !correct
         ? 'Not quite'
-        : hinted
+        : widget.hinted
         ? 'Right with a hint'
         : 'Correct';
+    final why = q == null ? const <String>[] : resultExplanation(q);
+    final message = q?.context?.trim() ?? '';
+    final excerpt = message.isEmpty
+        ? null
+        : contextExcerpt(message, q!.promptRuns.map((r) => r.text).join());
     return Semantics(
       liveRegion: true,
       child: Container(
@@ -536,13 +563,10 @@ class GameResult extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            const Text(
-              'Right answer',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-            ),
+            const Text('Right answer', style: _labelStyle),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              answer,
+              widget.answer,
               key: const ValueKey('game-right-answer'),
               style: const TextStyle(
                 color: AppColors.textPrimary,
@@ -550,9 +574,162 @@ class GameResult extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
+            if (why.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Text('Why', style: _labelStyle),
+              const SizedBox(height: AppSpacing.xs),
+              for (final line in why)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    line,
+                    key: ValueKey('game-result-why-${why.indexOf(line)}'),
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+            ],
+            if (excerpt != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Text('From your message', style: _labelStyle),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                _wholeMessage ? message : excerpt.excerpt,
+                key: const ValueKey('game-result-context'),
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 14,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+              if (!excerpt.isWhole)
+                TextButton(
+                  key: const ValueKey('game-result-whole-message'),
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: () =>
+                      setState(() => _wholeMessage = !_wholeMessage),
+                  child: Text(
+                    _wholeMessage ? 'Show less' : 'Show the whole message',
+                  ),
+                ),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// More context for the games without options on screen (Andrew, 5 Dec
+/// 2026): buttons that show the paragraph and the whole message the
+/// mistake came from, when they say more than the sentence shown. For
+/// Translation they show the English, with the part still highlighted;
+/// for the other games, his message as he sent it.
+class MoreContext extends StatefulWidget {
+  const MoreContext({required this.question, super.key});
+
+  final Question question;
+
+  @override
+  State<MoreContext> createState() => _MoreContextState();
+}
+
+enum _ContextShown { none, paragraph, message }
+
+class _MoreContextState extends State<MoreContext> {
+  _ContextShown _shown = _ContextShown.none;
+
+  String _plain(List<PromptRun> runs) => runs.map((r) => r.text).join().trim();
+
+  void _toggle(_ContextShown which) =>
+      setState(() => _shown = _shown == which ? _ContextShown.none : which);
+
+  @override
+  Widget build(BuildContext context) {
+    final q = widget.question;
+    final isTranslation = q.game == GameType.translate;
+    final shownText = isTranslation
+        ? _plain(sentenceAroundMarks(q.promptRuns))
+        : q.promptRuns.map((r) => r.text).join().trim();
+
+    // What each button would show, or null when it says nothing more.
+    Widget? paragraph;
+    Widget? message;
+    if (isTranslation) {
+      final all = q.promptRuns;
+      final para = paragraphAroundMarks(all);
+      if (_plain(para) != _plain(all) && _plain(para) != shownText) {
+        paragraph = MarkedSentence(runs: para);
+      }
+      if (_plain(all) != shownText) message = MarkedSentence(runs: all);
+    } else {
+      final text = q.context?.trim() ?? '';
+      if (text.isNotEmpty) {
+        final para = paragraphAround(text, shownText);
+        const style = TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 15,
+          height: 1.4,
+        );
+        if (para != null) paragraph = Text(para, style: style);
+        if (sentenceWords(text).length >
+            sentenceWords(shownText.replaceAll(gapMarker, ' ')).length) {
+          message = Text(text, style: style);
+        }
+      }
+    }
+    if (paragraph == null && message == null) return const SizedBox.shrink();
+
+    final showing = switch (_shown) {
+      _ContextShown.paragraph => paragraph,
+      _ContextShown.message => message,
+      _ContextShown.none => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: AppSpacing.sm,
+          children: [
+            if (paragraph != null)
+              TextButton.icon(
+                key: const ValueKey('game-more-paragraph'),
+                onPressed: () => _toggle(_ContextShown.paragraph),
+                icon: const Icon(Icons.notes_outlined),
+                label: Text(
+                  _shown == _ContextShown.paragraph
+                      ? 'Hide the paragraph'
+                      : 'Show the paragraph',
+                ),
+              ),
+            if (message != null)
+              TextButton.icon(
+                key: const ValueKey('game-more-message'),
+                onPressed: () => _toggle(_ContextShown.message),
+                icon: const Icon(Icons.article_outlined),
+                label: Text(
+                  _shown == _ContextShown.message
+                      ? 'Hide the whole message'
+                      : 'Show the whole message',
+                ),
+              ),
+          ],
+        ),
+        if (showing != null)
+          Container(
+            key: const ValueKey('game-more-context'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.textSecondary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: showing,
+          ),
+      ],
     );
   }
 }
