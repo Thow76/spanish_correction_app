@@ -718,6 +718,12 @@ void main() {
       expect(choose.options, hasLength(4));
       expect(choose.options, contains('en'));
       expect(choose.focus, isNotNull);
+      // No hint where the answer is on screen; a hint where nothing is
+      // marked (Andrew, rulebook, 5 Dec 2026).
+      expect(choose.hint, isNull);
+      expect(questions[1].hint, isNull);
+      expect(questions[2].hint, isNotNull);
+      expect(questions[4].hint, isNotNull);
       expect(choose.rule, 'pensar en + infinitive');
       // Every stage is his own sentence.
       expect(questions[1].prompt, 'Estoy pensando ___ cambiar de trabajo.');
@@ -787,9 +793,10 @@ void main() {
     test('Matching pairs from several mistakes make a round that '
         'parses', () {
       final ai = parseAiPart(goodPrepositionReply);
-      expect(matchRoundFrom([ai]), isNull);
-      final round = matchRoundFrom([ai, ai])!;
-      expect(questionFromJson(round).pairs, hasLength(2));
+      // Matching runs only with at least four genuine pairs.
+      expect(matchRoundFrom([ai, ai, ai]), isNull);
+      final round = matchRoundFrom([ai, ai, ai, ai])!;
+      expect(questionFromJson(round).pairs, hasLength(4));
     });
   });
 

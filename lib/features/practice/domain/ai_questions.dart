@@ -529,8 +529,9 @@ List<Map<String, Object?>> assembleQuestions({
         'answers': [part.boldCorrected],
         'options': shuffled([part.boldCorrected, ...wrong]),
         if (part.missingWord) 'missing_word': true,
+        // No hint and no second try here: the answer is among the
+        // options on screen (Andrew, rulebook, 5 Dec 2026).
         'focus': ai.focus,
-        'hint': ai.hint,
       },
     if (hasGap)
       {
@@ -568,6 +569,9 @@ List<Map<String, Object?>> assembleQuestions({
       ...shared,
       'prompt': part.spotErrorAlreadyCorrect ? part.window : part.writtenWindow,
       'answers': [part.window],
+      // Nothing is marked here, so the learner can ask for the hint
+      // (Andrew, rulebook, 5 Dec 2026).
+      if (ai.hint.isNotEmpty) 'hint': ai.hint,
     },
   ];
 }
@@ -868,14 +872,15 @@ String _gameName(String id) => switch (id.split('-').last) {
 };
 
 /// The Matching pairs of several mistakes as one round, in P.1's format,
-/// or null when fewer than two mistakes have a pair.
+/// or null when fewer than four mistakes have a pair (Matching runs only
+/// with at least four genuine pairs; otherwise it is skipped).
 Map<String, Object?>? matchRoundFrom(List<AiPart> parts) {
   final pairs = [
     for (final p in parts)
       if (p.hasPair && p.pairLeft.isNotEmpty && p.pairRight.isNotEmpty)
         [p.pairLeft, p.pairRight],
   ];
-  if (pairs.length < 2) return null;
+  if (pairs.length < matchRoundMinPairs) return null;
   return {
     'id': 'sample-match',
     'game': GameType.match.jsonValue,

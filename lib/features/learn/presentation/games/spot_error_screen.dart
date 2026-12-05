@@ -13,6 +13,10 @@ import 'game_frame.dart';
 /// "It's correct" or "It needs fixing"; if it needs fixing the sentence
 /// turns into a field, prefilled, for them to correct. Both steps must be
 /// right. Checked with step P.1's `checkSpotError`.
+///
+/// Nothing is marked, so when the question has a hint the learner can ask
+/// for it with "Show a hint" (Andrew, rulebook, 5 Dec 2026). An answer
+/// given after the hint is flagged as hinted, as in Repair.
 class SpotErrorScreen extends GameScreen {
   const SpotErrorScreen({
     required super.question,
@@ -37,6 +41,9 @@ class _SpotErrorState extends State<SpotErrorScreen> {
   bool? _saidCorrect;
   bool _checked = false;
   bool _correct = false;
+  bool _hintShown = false;
+
+  bool get _hasHint => (widget.question.hint?.trim() ?? '').isNotEmpty;
 
   bool get _canCheck =>
       !_checked &&
@@ -69,6 +76,7 @@ class _SpotErrorState extends State<SpotErrorScreen> {
       GameOutcome(
         question: widget.question,
         correct: correct,
+        hinted: correct && _hintShown,
         answer: saidCorrect ? widget.question.promptText : typed,
       ),
     );
@@ -140,8 +148,28 @@ class _SpotErrorState extends State<SpotErrorScreen> {
                 )
               : Text(q.promptText, style: promptTextStyle),
         ),
+        if (_hasHint && !_checked && !_hintShown)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('game-spot-show-hint'),
+              onPressed: () => setState(() => _hintShown = true),
+              icon: const Icon(Icons.lightbulb_outline),
+              label: const Text('Show a hint'),
+            ),
+          ),
+        if (_hasHint && _hintShown && !_checked)
+          GameNote(
+            'Hint: ${q.hint!.trim()}',
+            icon: Icons.lightbulb_outline,
+            key: const ValueKey('game-spot-hint'),
+          ),
         if (_checked)
-          GameResult(correct: _correct, answer: correctAnswerText(q)),
+          GameResult(
+            correct: _correct,
+            hinted: _hintShown,
+            answer: correctAnswerText(q),
+          ),
       ],
     );
   }

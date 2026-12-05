@@ -55,8 +55,8 @@ Future<List<Question>> previewQuestionsForGroup(
 }
 
 /// A Matching round of the AI's pattern pairs: four or five pairs as the
-/// original games have, or as few as two when the group gives no more.
-/// Null with fewer than two. A pair whose side is already in the round is
+/// original games have. Null with fewer than four genuine pairs: Matching
+/// is then skipped (Andrew, rulebook, 5 Dec 2026). A pair whose side is already in the round is
 /// passed over, so no two tiles read the same.
 Question? matchRoundFromPairs(List<MatchPair> pairs, {required String id}) {
   final lefts = <String>{};
@@ -72,7 +72,7 @@ Question? matchRoundFromPairs(List<MatchPair> pairs, {required String id}) {
     rights.add(right);
     kept.add(pair);
   }
-  if (kept.length < 2) return null;
+  if (kept.length < matchRoundMinPairs) return null;
   return Question(
     id: id,
     game: GameType.match,

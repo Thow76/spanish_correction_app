@@ -10,6 +10,24 @@ import 'package:spanish_correction_app/features/practice/domain/stage_ladder.dar
 import 'games_preview_test_support.dart';
 
 void main() {
+  test('Matching runs only with at least four genuine pairs', () {
+    MatchPair pair(int n) => MatchPair('izq $n', 'der $n');
+    expect(
+      matchRoundFromPairs([for (var n = 0; n < 3; n++) pair(n)], id: 'm'),
+      isNull,
+    );
+    expect(
+      matchRoundFromPairs([pair(0), pair(1), pair(2), pair(0)], id: 'm'),
+      isNull,
+    );
+    expect(
+      matchRoundFromPairs([
+        for (var n = 0; n < 4; n++) pair(n),
+      ], id: 'm')!.pairs,
+      hasLength(4),
+    );
+  });
+
   late PracticeDatabase database;
 
   setUp(() => database = previewDatabase());
