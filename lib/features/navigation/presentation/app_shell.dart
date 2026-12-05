@@ -114,6 +114,13 @@ class _AppShellState extends State<AppShell> {
       }
       learnWanted.addListener(_onLearnWanted);
     }
+    // A tap on a greeting notification brings Home to the front, and Home
+    // opens the greeting chat (step 5.3).
+    final chatWanted = widget.greetingNotifications?.chatWanted;
+    if (chatWanted != null && chatWanted.value && _hasHome) {
+      _selectedIndex = 0;
+    }
+    chatWanted?.addListener(_onChatWanted);
     // Load History and Saved for this language, so the dot is right as soon
     // as the app opens, before either tab has been visited.
     widget.repositoryController.setActiveLanguage(widget.language);
@@ -127,7 +134,22 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     widget.newItemsMarker.removeListener(_onMarkerChanged);
     widget.practiceReminders?.learnWanted.removeListener(_onLearnWanted);
+    widget.greetingNotifications?.chatWanted.removeListener(_onChatWanted);
     super.dispose();
+  }
+
+  /// A greeting notification was tapped: close any page opened over the
+  /// bar and show Home, which opens the greeting chat and resets the flag.
+  void _onChatWanted() {
+    final chatWanted = widget.greetingNotifications?.chatWanted;
+    if (chatWanted == null || !chatWanted.value || !mounted || !_hasHome) {
+      return;
+    }
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (_selectedIndex != 0) {
+      setState(() => _selectedIndex = 0);
+      widget.newItemsMarker.setOpenTab(_markedTabAt(0), widget.language);
+    }
   }
 
   /// A practice reminder was tapped: close any page opened over the bar
@@ -211,6 +233,7 @@ class _AppShellState extends State<AppShell> {
           onCheckAPhrase: _openCheckAPhrase,
           chatServices: widget.chatServices,
           language: widget.language,
+          greetingWanted: widget.greetingNotifications?.chatWanted,
         )
       else
         WriteScreen(

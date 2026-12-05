@@ -20,6 +20,12 @@ class InMemoryChatRepository implements ChatRepository {
   final List<Chat> chats = [];
   final List<DeletedChatSummary> deleted = [];
 
+  /// The partner's greeting waiting for an answer (step 5.3).
+  Chat? greeting;
+
+  /// When the greeting times were last dealt with (step 5.3).
+  DateTime? greetingsHandledUntil;
+
   /// Set to make the next save fail, as a full or broken phone would.
   bool failNextSave = false;
 
@@ -57,6 +63,9 @@ class InMemoryChatRepository implements ChatRepository {
       ..removeWhere((stored) => stored.id == chat.id)
       ..add(saved)
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    if (greeting?.id == chat.id) {
+      greeting = null;
+    }
     final removed = <Chat>[];
     while (chats.length > ChatRepository.maxChats) {
       final oldest = chats.removeLast();
@@ -93,9 +102,27 @@ class InMemoryChatRepository implements ChatRepository {
   }
 
   @override
+  Future<Chat?> getWaitingGreeting() async => greeting;
+
+  @override
+  Future<void> setWaitingGreeting(Chat? greeting) async {
+    this.greeting = greeting;
+  }
+
+  @override
+  Future<DateTime?> getGreetingsHandledUntil() async => greetingsHandledUntil;
+
+  @override
+  Future<void> setGreetingsHandledUntil(DateTime when) async {
+    greetingsHandledUntil = when;
+  }
+
+  @override
   Future<void> clear() async {
     chats.clear();
     deleted.clear();
+    greeting = null;
+    greetingsHandledUntil = null;
   }
 }
 
@@ -119,6 +146,21 @@ class FakePartner {
   /// Set to make titles and summaries fail.
   bool labelFails = false;
 
+  /// What the partner answers when asked for a greeting's opener (step
+  /// 5.3): its kind and its message.
+  String openerKind = 'check_in';
+  String opener = '¡Buenas tardes! ¿Qué tal tu día?';
+
+  /// Set to make openers fail, as with no connection.
+  bool openerFails = false;
+
+  /// Holds each opener call until the test completes it, so "Writing…" can
+  /// be seen. Null answers at once.
+  Completer<void>? holdOpener;
+
+  /// What each opener call was told, newest call last.
+  final List<String> openerRequests = [];
+
   /// What the learner's side of each reply call held, newest call last.
   final List<List<ChatCompletionsMessage>> replyCalls = [];
 
@@ -135,6 +177,12 @@ class FakePartner {
     String stageLabel = 'unspecified',
     Map<String, Object?>? responseFormat,
   }) async {
+    if (stageLabel == 'partner_opener') {
+      openerRequests.add(messages.single.content);
+      await holdOpener?.future;
+      if (openerFails) throw StateError('No connection.');
+      return jsonEncode({'kind': openerKind, 'opener': opener});
+    }
     if (stageLabel == 'partner_title_summary') {
       labelCalls++;
       if (labelFails) throw StateError('No connection.');
@@ -350,4 +398,23 @@ class PretendGreetingNotifier implements GreetingNotifier {
     _check();
     waiting.remove(id);
   }
+
+  /// Whether a tap on a greeting is what opened the app (step 5.3).
+  bool openedByGreetingTap = false;
+
+  void Function()? _onGreetingTap;
+
+  @override
+  Future<bool> openedByGreeting() async {
+    _check();
+    return openedByGreetingTap;
+  }
+
+  @override
+  void listenForGreetingTaps(void Function() onTap) {
+    _onGreetingTap = onTap;
+  }
+
+  /// The learner taps a greeting while the app is running.
+  void tapGreeting() => _onGreetingTap?.call();
 }

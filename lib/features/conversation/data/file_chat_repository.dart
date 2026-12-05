@@ -91,7 +91,12 @@ class FileChatRepository implements ChatRepository {
       ].take(ChatRepository.maxDeletedSummaries).toList();
 
       return (
-        _ChatStoreState(chats: chats, deleted: deleted),
+        state.copyWith(
+          chats: chats,
+          deleted: deleted,
+          // An answered greeting stops waiting: it is now one of the chats.
+          clearGreeting: state.greeting?.id == chat.id,
+        ),
         ChatSaveResult(stored: true, removed: List.unmodifiable(removed)),
       );
     });
@@ -106,8 +111,37 @@ class FileChatRepository implements ChatRepository {
               ? chat.copyWith(checkedTurnCount: turnCount)
               : chat,
       ];
-      return (_ChatStoreState(chats: chats, deleted: state.deleted), null);
+      return (state.copyWith(chats: chats), null);
     });
+  }
+
+  @override
+  Future<Chat?> getWaitingGreeting() async {
+    await _lastChange;
+    return (await _readState()).greeting;
+  }
+
+  @override
+  Future<void> setWaitingGreeting(Chat? greeting) {
+    return _change(
+      (state) => (
+        state.copyWith(greeting: greeting, clearGreeting: greeting == null),
+        null,
+      ),
+    );
+  }
+
+  @override
+  Future<DateTime?> getGreetingsHandledUntil() async {
+    await _lastChange;
+    return (await _readState()).greetingsHandledUntil;
+  }
+
+  @override
+  Future<void> setGreetingsHandledUntil(DateTime when) {
+    return _change(
+      (state) => (state.copyWith(greetingsHandledUntil: when), null),
+    );
   }
 
   @override
@@ -130,7 +164,7 @@ class FileChatRepository implements ChatRepository {
         for (final record in state.deleted)
           record.chatId == chatId ? record.withSummary(summary) : record,
       ];
-      return (_ChatStoreState(chats: state.chats, deleted: deleted), null);
+      return (state.copyWith(deleted: deleted), null);
     });
   }
 
@@ -208,9 +242,18 @@ List<Chat> _newestFirst(List<Chat> chats) {
 }
 
 class _ChatStoreState {
-  const _ChatStoreState({required this.chats, required this.deleted});
+  const _ChatStoreState({
+    required this.chats,
+    required this.deleted,
+    this.greeting,
+    this.greetingsHandledUntil,
+  });
 
-  const _ChatStoreState.empty() : chats = const [], deleted = const [];
+  const _ChatStoreState.empty()
+    : chats = const [],
+      deleted = const [],
+      greeting = null,
+      greetingsHandledUntil = null;
 
   factory _ChatStoreState.fromJson(Map<String, Object?> json) {
     final rawChats = json['chats'];
@@ -226,7 +269,16 @@ class _ChatStoreState {
           if (record is Map<String, Object?>)
             DeletedChatSummary.fromJson(record),
     ];
+    final rawGreeting = json['waitingGreeting'];
+    final greeting = rawGreeting is Map<String, Object?>
+        ? Chat.fromJson(rawGreeting)
+        : null;
+    final handled = json['greetingsHandledUntil'];
     return _ChatStoreState(
+      greeting: greeting != null && greeting.id.isNotEmpty ? greeting : null,
+      greetingsHandledUntil: handled is String
+          ? DateTime.tryParse(handled)
+          : null,
       chats: _newestFirst(
         chats.where((chat) => chat.id.isNotEmpty).toList(),
       ).take(ChatRepository.maxChats).toList(),
@@ -243,8 +295,30 @@ class _ChatStoreState {
   /// Newest deletion first.
   final List<DeletedChatSummary> deleted;
 
+  /// The partner's greeting waiting for an answer, or null (step 5.3).
+  final Chat? greeting;
+
+  /// When the greeting times were last dealt with, or null (step 5.3).
+  final DateTime? greetingsHandledUntil;
+
+  _ChatStoreState copyWith({
+    List<Chat>? chats,
+    List<DeletedChatSummary>? deleted,
+    Chat? greeting,
+    bool clearGreeting = false,
+    DateTime? greetingsHandledUntil,
+  }) => _ChatStoreState(
+    chats: chats ?? this.chats,
+    deleted: deleted ?? this.deleted,
+    greeting: clearGreeting ? null : (greeting ?? this.greeting),
+    greetingsHandledUntil: greetingsHandledUntil ?? this.greetingsHandledUntil,
+  );
+
   Map<String, Object?> toJson() => {
     'chats': [for (final chat in chats) chat.toJson()],
     'deletedChats': [for (final record in deleted) record.toJson()],
+    if (greeting != null) 'waitingGreeting': greeting!.toJson(),
+    if (greetingsHandledUntil != null)
+      'greetingsHandledUntil': greetingsHandledUntil!.toIso8601String(),
   };
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/partner_settings_store.dart';
@@ -18,6 +19,14 @@ abstract class GreetingNotifier {
 
   /// Takes back the waiting notification with this number, if there is one.
   Future<void> cancel(int id);
+
+  /// Whether the app was opened, from closed, by a tap on a greeting
+  /// notification (build step 5.3).
+  Future<bool> openedByGreeting();
+
+  /// Calls [onTap] each time a greeting notification is tapped while the
+  /// app is running (build step 5.3).
+  void listenForGreetingTaps(void Function() onTap);
 }
 
 /// Keeps the phone's greeting notifications in step with the partner
@@ -29,6 +38,9 @@ abstract class GreetingNotifier {
 /// switching greetings off leaves none. Permission is asked once, the first
 /// time greetings are found switched on.
 ///
+/// A tap on a greeting notification sets [chatWanted]; Home then opens the
+/// greeting chat (build step 5.3).
+///
 /// Nothing here is allowed to stop the app: if the phone refuses, the
 /// greetings are simply not shown.
 class GreetingNotifications {
@@ -36,18 +48,35 @@ class GreetingNotifications {
     required this.notifier,
     this.store = const PartnerSettingsStore(),
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now {
+    try {
+      notifier.listenForGreetingTaps(_askForChat);
+    } catch (_) {
+      // Taps then only open the app.
+    }
+  }
 
   final GreetingNotifier notifier;
   final PartnerSettingsStore store;
   final DateTime Function() _now;
 
+  /// True from a tap on a greeting notification until Home has opened the
+  /// greeting chat. The bottom bar listens and shows Home; Home opens the
+  /// chat and sets it back to false (build step 5.3).
+  final ValueNotifier<bool> chatWanted = ValueNotifier(false);
+
+  bool _checkedHowAppOpened = false;
+
+  void _askForChat() => chatWanted.value = true;
+
   /// Remembers that the learner has been asked to allow notifications, so
   /// they are asked only once.
   static const keyPermissionAsked = 'partner_greetings_permission_asked';
 
-  /// Each time the app starts.
+  /// Each time the app starts. If a tap on a greeting is what opened the
+  /// app, this is also where the app learns of it.
   Future<void> refresh() async {
+    await _noteHowAppOpened();
     try {
       await _apply(await store.load());
     } catch (_) {
@@ -74,6 +103,21 @@ class GreetingNotifications {
       return !await notifier.isAllowed();
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Looked at once, the first time the app starts.
+  Future<void> _noteHowAppOpened() async {
+    if (_checkedHowAppOpened) {
+      return;
+    }
+    _checkedHowAppOpened = true;
+    try {
+      if (await notifier.openedByGreeting()) {
+        _askForChat();
+      }
+    } catch (_) {
+      // The app then opens where it always does.
     }
   }
 

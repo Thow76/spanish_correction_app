@@ -19,11 +19,18 @@ import '../../conversation/presentation/chat_screen.dart';
 /// Under the band is the list of chats (B3), newest first, each with its
 /// short title, and a "+ New chat" control. Tapping a chat opens it; the
 /// opened chat fills the screen without the icons.
+///
+/// A partner greeting waits above the chats (B3; build step 5.3). Each time
+/// Home opens or the app comes back to the front after a set greeting
+/// time, the partner writes one, with "Writing…" on it until it comes. A
+/// tap on a greeting notification ([greetingWanted]) opens the greeting
+/// chat straight away.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.onCheckAPhrase,
     this.chatServices,
     this.language = Language.spanish,
+    this.greetingWanted,
     super.key,
   });
 
@@ -37,34 +44,123 @@ class HomeScreen extends StatefulWidget {
   /// The language chats are held in.
   final Language language;
 
+  /// True after a tap on a greeting notification, until Home has opened
+  /// the greeting chat and set it back to false (build step 5.3).
+  final ValueNotifier<bool>? greetingWanted;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Chat> _chats = const [];
+
+  /// The partner's greeting waiting for an answer, or null (step 5.3).
+  Chat? _greeting;
+
+  /// True while the partner writes a greeting (step 5.3).
+  bool _writingGreeting = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.greetingWanted?.addListener(_onGreetingWanted);
     _loadChats();
+    if (widget.greetingWanted?.value ?? false) {
+      _onGreetingWanted();
+    } else {
+      _checkGreeting();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.greetingWanted?.removeListener(_onGreetingWanted);
+    super.dispose();
+  }
+
+  /// Coming back to the app after a set time brings a greeting too.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkGreeting();
+    }
   }
 
   Future<void> _loadChats() async {
     final services = widget.chatServices;
     if (services == null) return;
     List<Chat> chats;
+    Chat? greeting;
     try {
       chats = await services.repository.getChats(language: widget.language);
+      greeting = await services.greetings?.waitingGreeting(widget.language);
     } catch (_) {
       return;
     }
-    if (mounted) setState(() => _chats = chats);
+    if (mounted) {
+      setState(() {
+        _chats = chats;
+        _greeting = greeting;
+      });
+    }
+  }
+
+  /// Has the partner write a greeting if one is due, shows "Writing…"
+  /// above the chats meanwhile, and shows the greeting when it comes. Does
+  /// nothing when no greeting is due.
+  Future<void> _checkGreeting() async {
+    final greetings = widget.chatServices?.greetings;
+    if (greetings == null) return;
+    if (!await greetings.startIfDue(widget.language)) return;
+    final writing = greetings.writing;
+    if (writing == null) {
+      await _loadChats();
+      return;
+    }
+    if (mounted) setState(() => _writingGreeting = true);
+    await writing;
+    if (mounted) setState(() => _writingGreeting = false);
+    await _loadChats();
+  }
+
+  /// A greeting notification was tapped: the greeting chat opens, with
+  /// "Writing…" while the partner writes it. If there is no greeting (it
+  /// has already been answered, say), Home is simply shown.
+  void _onGreetingWanted() {
+    final wanted = widget.greetingWanted;
+    if (wanted == null || !wanted.value) return;
+    wanted.value = false;
+    // After this frame, so the bottom bar has finished bringing Home to
+    // the front.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _openGreeting())
+      ..ensureVisualUpdate();
+  }
+
+  Future<void> _openGreeting() async {
+    final greetings = widget.chatServices?.greetings;
+    if (greetings == null || !mounted) return;
+    await greetings.startIfDue(widget.language);
+    final writing = greetings.writing;
+    if (writing != null) {
+      final checking = _checkGreeting();
+      await _openChat(null, writing);
+      await checking;
+      return;
+    }
+    final waiting = await greetings.waitingGreeting(widget.language);
+    if (waiting != null && mounted) {
+      await _openChat(waiting);
+    }
   }
 
   /// Opens [chat], or an empty chat for the learner to start when there is
-  /// none. The list is read again when they come back.
-  Future<void> _openChat([Chat? chat]) async {
+  /// none, or, with [openerBeingWritten], the greeting the partner is
+  /// writing. The list is read again when they come back.
+  Future<void> _openChat([Chat? chat, Future<Chat>? openerBeingWritten]) async {
     final services = widget.chatServices;
     if (services == null) return;
     final opened =
@@ -77,10 +173,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ).newChat(widget.language);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(chat: opened, services: services),
+        builder: (_) => ChatScreen(
+          chat: opened,
+          services: services,
+          openerBeingWritten: openerBeingWritten,
+        ),
       ),
     );
     await _loadChats();
+  }
+
+  /// Opens the waiting greeting, or the one being written.
+  void _openWaitingGreeting() {
+    final writing = widget.chatServices?.greetings?.writing;
+    if (_writingGreeting && writing != null) {
+      _openChat(null, writing);
+    } else if (_greeting != null) {
+      _openChat(_greeting);
+    }
   }
 
   @override
@@ -141,6 +251,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xs),
+                if (_writingGreeting || _greeting != null) ...[
+                  _GreetingCard(
+                    line: _writingGreeting ? null : _greeting!.lastTurn?.text,
+                    onOpen: _openWaitingGreeting,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 Expanded(
                   child: _chats.isEmpty
                       ? const _EmptyChatList()
@@ -241,6 +358,67 @@ class _ChatList extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The partner's greeting, waiting above the chats for an answer (B3;
+/// build step 5.3). [line] is its opener, or null while it is being
+/// written.
+class _GreetingCard extends StatelessWidget {
+  const _GreetingCard({required this.line, required this.onOpen});
+
+  final String? line;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(14);
+    return Material(
+      color: AppColors.surface,
+      borderRadius: radius,
+      child: InkWell(
+        key: const ValueKey('home-greeting'),
+        borderRadius: radius,
+        onTap: onOpen,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: AppColors.cyan.withValues(alpha: 0.45)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Your partner wrote to you',
+                style: TextStyle(
+                  color: AppColors.cyan,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                line ?? 'Writing…',
+                key: const ValueKey('home-greeting-line'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: line == null
+                      ? AppColors.textSecondary
+                      : AppColors.textPrimary,
+                  fontSize: 15,
+                  fontStyle: line == null ? FontStyle.italic : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

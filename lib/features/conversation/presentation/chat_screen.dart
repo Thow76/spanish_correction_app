@@ -33,12 +33,25 @@ const untitledChatTitle = 'Nuevo chat';
 /// goodbye at about ten exchanges changes nothing here: the learner can
 /// carry on. At the size limit the partner signs off, and the message
 /// field is replaced by "This chat has ended" and a New chat button.
+///
+/// A greeting chat the partner is still writing (build step 5.3), given
+/// as [openerBeingWritten], opens with "Writing…", the same sign as for a
+/// reply; the opener takes its place when it comes.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({required this.chat, required this.services, super.key});
+  const ChatScreen({
+    required this.chat,
+    required this.services,
+    this.openerBeingWritten,
+    super.key,
+  });
 
-  /// The chat to show: a stored one, or an empty one the learner is about
-  /// to start.
+  /// The chat to show: a stored one, a waiting greeting, or an empty one
+  /// the learner is about to start.
   final Chat chat;
+
+  /// The greeting chat the partner is writing now, which replaces [chat]
+  /// when it comes (build step 5.3). Null for every other chat.
+  final Future<Chat>? openerBeingWritten;
 
   final ChatServices services;
 
@@ -101,9 +114,31 @@ class _ChatScreenState extends State<ChatScreen> {
   /// the learner has typed since.
   int _speechRound = 0;
 
+  /// True while the partner writes a greeting chat's opener (step 5.3).
+  bool _writingOpener = false;
+
   @override
   void initState() {
     super.initState();
+    final opener = widget.openerBeingWritten;
+    if (opener != null) {
+      _busy = true;
+      _writingOpener = true;
+      opener.then(
+        (greeting) {
+          _writingOpener = false;
+          _busy = false;
+          _show(greeting);
+        },
+        onError: (_) {
+          if (!mounted) return;
+          setState(() {
+            _writingOpener = false;
+            _busy = false;
+          });
+        },
+      );
+    }
     _field.addListener(_onFieldChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToEnd());
   }
@@ -385,7 +420,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       children.add(_Bubble(turn: turn, key: ValueKey('chat-turn-$i')));
     }
-    if (_busy && ChatConversation.awaitsReply(_chat)) {
+    if (_writingOpener || (_busy && ChatConversation.awaitsReply(_chat))) {
       children.add(const _PartnerWriting());
     }
     if (_needsRetry) {

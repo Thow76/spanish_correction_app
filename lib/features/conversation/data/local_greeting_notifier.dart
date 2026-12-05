@@ -40,10 +40,17 @@ class LocalGreetingNotifier
   /// a tap on a greeting.
   static const reminderPayload = 'practice_reminder';
 
+  /// The note a greeting carries, so a tap on it opens the greeting chat
+  /// (build step 5.3).
+  static const greetingPayload = 'partner_greeting';
+
   Future<bool>? _ready;
 
   /// Called when a practice reminder is tapped while the app is running.
   void Function()? _onReminderTap;
+
+  /// Called when a greeting is tapped while the app is running.
+  void Function()? _onGreetingTap;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => plugin
       .resolvePlatformSpecificImplementation<
@@ -61,12 +68,13 @@ class LocalGreetingNotifier
         // The app's own icon.
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
-      // A tap on a practice reminder opens Learn (build step L.7). A tap on
-      // a greeting just opens the app; step 5.3 makes it open the greeting
-      // chat.
+      // A tap on a practice reminder opens Learn (build step L.7); a tap
+      // on a greeting opens the greeting chat (build step 5.3).
       onDidReceiveNotificationResponse: (response) {
         if (response.payload == reminderPayload) {
           _onReminderTap?.call();
+        } else if (response.payload == greetingPayload) {
+          _onGreetingTap?.call();
         }
       },
     );
@@ -98,6 +106,7 @@ class LocalGreetingNotifier
       id: greeting.id,
       title: greetingNotificationTitle,
       body: greeting.invitation,
+      payload: greetingPayload,
       // The exact moment, worked out from the phone's own clock, handed
       // over in universal time so no list of time zones is needed.
       scheduledDate: tz.TZDateTime.from(greeting.when, tz.UTC),
@@ -140,14 +149,29 @@ class LocalGreetingNotifier
   }
 
   @override
-  Future<bool> openedByReminder() async {
+  Future<bool> openedByReminder() async =>
+      await _launchPayload() == reminderPayload;
+
+  @override
+  Future<bool> openedByGreeting() async =>
+      await _launchPayload() == greetingPayload;
+
+  @override
+  void listenForGreetingTaps(void Function() onTap) {
+    _onGreetingTap = onTap;
+  }
+
+  /// The note on the notification whose tap opened the app from closed, or
+  /// null when the app was opened some other way.
+  Future<String?> _launchPayload() async {
     if (!await _start()) {
-      return false;
+      return null;
     }
     final launch = await plugin.getNotificationAppLaunchDetails();
-    return launch != null &&
-        launch.didNotificationLaunchApp &&
-        launch.notificationResponse?.payload == reminderPayload;
+    if (launch == null || !launch.didNotificationLaunchApp) {
+      return null;
+    }
+    return launch.notificationResponse?.payload;
   }
 
   @override
