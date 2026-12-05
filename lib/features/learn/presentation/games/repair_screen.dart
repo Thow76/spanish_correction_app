@@ -114,6 +114,7 @@ class _RepairState extends State<RepairScreen> {
           semanticLabel: 'Your corrected sentence',
           multiline: true,
         ),
+        if (!_checked) MoreContext(question: q),
         if (_firstTry != null && !_checked)
           GameNote(
             'Not quite. Hint: ${repairHintText(q)}',
@@ -125,6 +126,7 @@ class _RepairState extends State<RepairScreen> {
             correct: _correct,
             hinted: _firstTry != null,
             answer: correctAnswerText(q),
+            question: q,
           ),
       ],
     );

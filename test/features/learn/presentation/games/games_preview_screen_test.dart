@@ -10,7 +10,11 @@ import 'package:spanish_correction_app/features/learn/presentation/games/game_fr
 import 'package:spanish_correction_app/features/learn/presentation/games/games_preview_screen.dart';
 import 'package:spanish_correction_app/features/learn/presentation/make_group_screen.dart';
 import 'package:spanish_correction_app/features/practice/application/games_preview.dart';
+import 'package:spanish_correction_app/features/corrections/data/openai_chat_completions_client.dart';
+import 'package:spanish_correction_app/features/practice/application/ai_question_writer.dart';
 import 'package:spanish_correction_app/features/practice/data/practice_database.dart';
+import 'package:spanish_correction_app/features/practice/data/practice_question_store.dart';
+import 'package:spanish_correction_app/features/practice/domain/question.dart';
 
 import '../../../practice/games_preview_test_support.dart';
 
@@ -36,13 +40,15 @@ void main() {
   Future<String> group(WidgetTester tester) async =>
       (await tester.runAsync(() => addPreviewGroup(database)))!;
 
-  testWidgets('the preview says it changes nothing, then plays every '
-      'question with the round count', (tester) async {
+  testWidgets('the preview says it changes nothing, then plays only the '
+      'questions of the group\'s stage, with the round count', (tester) async {
     tallView(tester);
     final groupId = await group(tester);
-    final total = (await tester.runAsync(
+    final all = (await tester.runAsync(
       () => previewQuestionsForGroup(database, groupId),
-    ))!.length;
+    ))!;
+    final total = questionsAtStage(all, LadderStage.one).length;
+    expect(total, lessThan(all.length));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -56,6 +62,11 @@ void main() {
     await settle(tester);
     expect(find.byKey(const ValueKey('preview-note')), findsOneWidget);
     expect(find.text(GamesPreviewScreen.previewNote), findsOneWidget);
+    expect(find.textContaining('This group is at Stage 1'), findsOneWidget);
+    expect(
+      find.text('$total questions: Stage 1 · Choose a correction.'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('preview-start')));
     await tester.pump();
@@ -72,6 +83,41 @@ void main() {
     await tester.pump();
     expect(find.text('Question 2 of $total'), findsOneWidget);
     expect(find.byKey(const ValueKey('game-result')), findsNothing);
+  });
+
+  testWidgets('another stage can be picked and played on its own', (
+    tester,
+  ) async {
+    tallView(tester);
+    final groupId = await group(tester);
+    final all = (await tester.runAsync(
+      () => previewQuestionsForGroup(database, groupId),
+    ))!;
+    final repairs = questionsAtStage(all, LadderStage.three).length;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GamesPreviewScreen(
+          database: database,
+          groupId: groupId,
+          random: Random(1),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('preview-stage-3')));
+    await tester.pump();
+    expect(
+      find.text('$repairs questions: Stage 3 · Repair the sentence.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('preview-start')));
+    await tester.pump();
+    expect(find.text('Question 1 of $repairs'), findsOneWidget);
+    expect(find.text('Repair the sentence'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('game-close')));
+    await settle(tester);
   });
 
   testWidgets('answering in the preview stores nothing and moves nothing', (
@@ -103,7 +149,50 @@ void main() {
     }
     await settle(tester);
 
+    // The five Stage 1 questions are done: the end offers another stage.
+    expect(find.byKey(const ValueKey('preview-finished')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preview-another-stage')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('preview-start')), findsOneWidget);
+
     expect((await tester.runAsync(() => previewSnapshot(database)))!, before);
+  });
+
+  testWidgets('with the AI writing the questions, a failed call is shown '
+      'with its reason and no old question is played', (tester) async {
+    tallView(tester);
+    final groupId = await group(tester);
+    PracticeQuestionStore(
+      database,
+      writer: AiQuestionWriter(
+        model: 'gpt-5.5',
+        call:
+            ({
+              required model,
+              required systemPrompt,
+              required messages,
+              stageLabel = '',
+              responseFormat,
+              responseTimeout = Duration.zero,
+            }) async => throw const ChatCompletionsException('no connection'),
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GamesPreviewScreen(database: database, groupId: groupId),
+      ),
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(
+      find.byKey(const ValueKey('preview-writing-problem')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('no connection'), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-writing-retry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-none')), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-start')), findsNothing);
   });
 
   testWidgets('a group with no questions says so', (tester) async {

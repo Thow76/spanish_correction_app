@@ -14,10 +14,13 @@
 ///   found with step P.4's sentence comparison ([sentenceDiff]). Only those
 ///   words are ever hidden, offered as choices or marked. Every other word
 ///   stays exactly as it is in the suggested sentence.
-/// - **How much is shown** (the window): the whole suggested sentence when
-///   it has [wholeSentenceMaxWords] words or fewer; otherwise
-///   [windowWordsBefore] words before the change and [windowWordsAfter]
-///   after it, stopping early at the end of a sentence.
+/// - **How much is shown** (the window): the complete sentence that holds
+///   the change, found from the change's position, never a cut-off piece
+///   of it (Andrew, 5 Dec 2026). Only a sentence over
+///   [sentenceMaxWords] words (often a spoken message with no full stops)
+///   is shortened, and then only at a comma, semicolon or colon, keeping
+///   at least [windowWordsBefore] words before the change and
+///   [windowWordsAfter] after it.
 /// - **Fill the gap**: the window with the changed words replaced by one
 ///   gap; the answer is the corrected words.
 /// - **Spot the error** and **Repair**: the window as written; the hint is
@@ -49,13 +52,13 @@ import 'question.dart';
 import 'question_parser.dart';
 import 'sentence_diff.dart';
 
-/// A corrected sentence of this many words or fewer is shown whole.
-const int wholeSentenceMaxWords = 15;
+/// A sentence of this many words or fewer is always shown whole.
+const int sentenceMaxWords = 40;
 
-/// In a longer sentence, how many words are shown before the change.
+/// In a longer sentence, the fewest words shown before the change.
 const int windowWordsBefore = 6;
 
-/// In a longer sentence, how many words are shown after the change.
+/// In a longer sentence, the fewest words shown after the change.
 const int windowWordsAfter = 6;
 
 /// Corrected words longer than this many words get no Fill the gap
@@ -89,8 +92,24 @@ const String defaultMatchPrompt = 'Match what you wrote to the correction';
 const List<List<String>> closedWordGroups = [
   // Prepositions.
   [
-    'a', 'de', 'en', 'por', 'para', 'con', 'sin', 'sobre', 'desde', 'hasta',
-    'entre', 'hacia', 'contra', 'durante', 'según', 'tras', 'ante', 'bajo',
+    'a',
+    'de',
+    'en',
+    'por',
+    'para',
+    'con',
+    'sin',
+    'sobre',
+    'desde',
+    'hasta',
+    'entre',
+    'hacia',
+    'contra',
+    'durante',
+    'según',
+    'tras',
+    'ante',
+    'bajo',
   ],
   // Articles.
   ['el', 'la', 'un', 'una', 'los', 'las', 'unos', 'unas', 'lo'],
@@ -100,28 +119,74 @@ const List<List<String>> closedWordGroups = [
   // Ser and estar, one list for each person.
   ['ser', 'estar', 'sido', 'estado', 'siendo', 'estando'],
   [
-    'soy', 'estoy', 'era', 'estaba', 'fui', 'estuve', 'sea', 'esté', 'seré',
+    'soy',
+    'estoy',
+    'era',
+    'estaba',
+    'fui',
+    'estuve',
+    'sea',
+    'esté',
+    'seré',
     'estaré',
   ],
   [
-    'eres', 'estás', 'eras', 'estabas', 'fuiste', 'estuviste', 'seas',
-    'estés', 'serás', 'estarás',
+    'eres',
+    'estás',
+    'eras',
+    'estabas',
+    'fuiste',
+    'estuviste',
+    'seas',
+    'estés',
+    'serás',
+    'estarás',
   ],
   [
-    'es', 'está', 'era', 'estaba', 'fue', 'estuvo', 'sea', 'esté', 'será',
+    'es',
+    'está',
+    'era',
+    'estaba',
+    'fue',
+    'estuvo',
+    'sea',
+    'esté',
+    'será',
     'estará',
   ],
   [
-    'somos', 'estamos', 'éramos', 'estábamos', 'fuimos', 'estuvimos',
-    'seamos', 'estemos', 'seremos', 'estaremos',
+    'somos',
+    'estamos',
+    'éramos',
+    'estábamos',
+    'fuimos',
+    'estuvimos',
+    'seamos',
+    'estemos',
+    'seremos',
+    'estaremos',
   ],
   [
-    'sois', 'estáis', 'erais', 'estabais', 'fuisteis', 'estuvisteis',
-    'seáis', 'estéis',
+    'sois',
+    'estáis',
+    'erais',
+    'estabais',
+    'fuisteis',
+    'estuvisteis',
+    'seáis',
+    'estéis',
   ],
   [
-    'son', 'están', 'eran', 'estaban', 'fueron', 'estuvieron', 'sean',
-    'estén', 'serán', 'estarán',
+    'son',
+    'están',
+    'eran',
+    'estaban',
+    'fueron',
+    'estuvieron',
+    'sean',
+    'estén',
+    'serán',
+    'estarán',
   ],
   // The same word with and without its written accent.
   ['el', 'él'],
@@ -360,7 +425,9 @@ SentenceChange? findChange(QuestionSource source) {
   );
   bool touched(_Run run) =>
       writtenTouched.any((i) => i >= run.writtenFrom && i < run.writtenTo) ||
-      correctedTouched.any((i) => i >= run.correctedFrom && i < run.correctedTo);
+      correctedTouched.any(
+        (i) => i >= run.correctedFrom && i < run.correctedTo,
+      );
   var first = runs.indexWhere(touched);
   var last = runs.lastIndexWhere(touched);
   if (first < 0) {
@@ -922,16 +989,13 @@ Set<int> _wordsInRange(String sentence, int wordCount, int? start, int? end) {
   int to, {
   required bool removedWordsEndSentence,
 }) {
-  if (corrected.length <= wholeSentenceMaxWords) {
-    return (start: 0, end: corrected.length);
-  }
   // When words were only removed there is no corrected word to stand on,
   // so the removed words decide which sentence the place belongs to: the
   // one before it if they ended a sentence, otherwise the one after it.
   final nothingLeft = from == to;
   var start = from;
   var taken = 0;
-  while (start > 0 && taken < windowWordsBefore) {
+  while (start > 0) {
     final free = nothingLeft && taken == 0 && removedWordsEndSentence;
     if (_endsSentence(corrected[start - 1]) && !free) break;
     start--;
@@ -939,14 +1003,38 @@ Set<int> _wordsInRange(String sentence, int wordCount, int? start, int? end) {
   }
   var end = to;
   taken = 0;
-  while (end < corrected.length && taken < windowWordsAfter) {
+  while (end < corrected.length) {
     final free = nothingLeft && taken == 0 && !removedWordsEndSentence;
     if (end > 0 && _endsSentence(corrected[end - 1]) && !free) break;
     end++;
     taken++;
   }
-  return (start: start, end: end);
+  if (end - start <= sentenceMaxWords) return (start: start, end: end);
+
+  // A very long sentence: whole clauses only, cut after a comma, semicolon
+  // or colon, with at least the set number of words either side.
+  var clauseStart = from;
+  taken = 0;
+  while (clauseStart > start &&
+      !(taken >= windowWordsBefore &&
+          _endsClause(corrected[clauseStart - 1]))) {
+    clauseStart--;
+    taken++;
+  }
+  var clauseEnd = to;
+  taken = 0;
+  while (clauseEnd < end &&
+      !(taken >= windowWordsAfter &&
+          clauseEnd > 0 &&
+          _endsClause(corrected[clauseEnd - 1]))) {
+    clauseEnd++;
+    taken++;
+  }
+  return (start: clauseStart, end: clauseEnd);
 }
+
+/// Whether [word] ends a clause: a comma, semicolon or colon at its end.
+bool _endsClause(String word) => RegExp(r'[,;:]["»)]*$').hasMatch(word);
 
 /// The options of a Choose a correction question, shuffled: the corrected
 /// words, the words as written when there are some, and up to one more

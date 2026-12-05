@@ -87,7 +87,11 @@ class _ChooseCorrectionState extends State<ChooseCorrectionScreen> {
           ],
         ),
         if (_checked)
-          GameResult(correct: _correct, answer: correctAnswerText(q)),
+          GameResult(
+            correct: _correct,
+            answer: correctAnswerText(q),
+            question: q,
+          ),
       ],
     );
   }

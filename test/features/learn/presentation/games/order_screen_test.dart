@@ -100,4 +100,20 @@ void main() {
     await tester.pump();
     expect(buttonEnabled(tester), isFalse);
   });
+
+  testWidgets('each word tile is as wide as its word, and the tiles sit '
+      'side by side (Andrew, 5 Dec 2026)', (tester) async {
+    await open(tester);
+    final tiles = [
+      for (var i = 0; i < 4; i++) find.byKey(ValueKey('game-word-$i')),
+    ];
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    for (final tile in tiles) {
+      expect(tester.getSize(tile).width, lessThan(screenWidth / 3));
+    }
+    // All four short words fit on one line.
+    final tops = {for (final tile in tiles) tester.getTopLeft(tile).dy};
+    expect(tops, hasLength(1));
+  });
 }

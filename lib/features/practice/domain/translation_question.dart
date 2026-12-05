@@ -16,8 +16,8 @@
 /// given. Nothing is guessed. A mistake without one has nothing to answer
 /// at this stage.
 ///
-/// The stage sits straight after Spot the error on the ladder: stage 6
-/// ([LadderStage.six]), before consolidation.
+/// Translation is the final round ([LadderStage.consolidation]), straight
+/// after Sentence ordering and Matching (Andrew, 5 Dec 2026).
 library;
 
 import 'package:characters/characters.dart';
@@ -200,8 +200,8 @@ String? builtTranslationProblem(Question question, TranslationSource source) {
   if (question.game != GameType.translate) {
     return 'it is not a translation question';
   }
-  if (question.stage != LadderStage.six) {
-    return 'a translation question belongs at stage 6';
+  if (question.stage != LadderStage.consolidation) {
+    return 'a translation question belongs in the final round';
   }
   if (question.promptText != source.englishSentence) {
     return 'without its marks the prompt is not the English version';
