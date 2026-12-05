@@ -27,7 +27,24 @@ Future<List<Question>> previewQuestionsForGroup(
   String groupId,
 ) async {
   final items = await GuidedPractice(database).roundItems(groupId);
-  final store = PracticeQuestionStore(database);
+  final store = PracticeQuestionStore.of(database);
+  if (store.writesWithAi) {
+    // The AI writes the questions (step L.8b): only mistakes it has
+    // written are played, so a question built by the old fixed rules never
+    // shows. Matching is made from the pattern pairs it gave.
+    final stored = <Question>[];
+    final pairs = <MatchPair>[];
+    for (final item in items) {
+      if (!await store.hasAiQuestions(item.id)) continue;
+      stored.addAll(await store.questionsOf(item.id));
+      final pair = await store.matchPairOf(item.id);
+      if (pair != null) pairs.add(pair);
+    }
+    return orderForPreview(
+      stored,
+      match: matchRoundFromPairs(pairs, id: 'preview-$groupId-match'),
+    );
+  }
   final stored = [
     for (final item in items) ...await store.questionsOf(item.id),
   ];
@@ -36,6 +53,45 @@ Future<List<Question>> previewQuestionsForGroup(
   ], id: 'preview-$groupId-match');
   return orderForPreview(stored, match: match?.question);
 }
+
+/// A Matching round of the AI's pattern pairs: four or five pairs as the
+/// original games have, or as few as two when the group gives no more.
+/// Null with fewer than two. A pair whose side is already in the round is
+/// passed over, so no two tiles read the same.
+Question? matchRoundFromPairs(List<MatchPair> pairs, {required String id}) {
+  final lefts = <String>{};
+  final rights = <String>{};
+  final kept = <MatchPair>[];
+  for (final pair in pairs) {
+    if (kept.length == matchRoundMaxPairs) break;
+    final left = pair.left.trim().toLowerCase();
+    final right = pair.right.trim().toLowerCase();
+    if (left.isEmpty || right.isEmpty) continue;
+    if (lefts.contains(left) || rights.contains(right)) continue;
+    lefts.add(left);
+    rights.add(right);
+    kept.add(pair);
+  }
+  if (kept.length < 2) return null;
+  return Question(
+    id: id,
+    game: GameType.match,
+    category: 'Matching',
+    type: QuestionType.grammar,
+    prompt: 'Match each start to what goes with it',
+    pairs: kept,
+  );
+}
+
+/// The ids of the mistakes in the group's next round, for writing their
+/// questions before the preview opens.
+Future<List<String>> previewItemIds(
+  PracticeDatabase database,
+  String groupId,
+) async => [
+  for (final item in await GuidedPractice(database).roundItems(groupId))
+    item.id,
+];
 
 /// [questions] in ladder order, keeping the order they were given within
 /// one stage, with [match] (if any) at the very end.

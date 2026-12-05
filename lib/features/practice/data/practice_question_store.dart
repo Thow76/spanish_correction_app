@@ -60,7 +60,25 @@ class PracticeQuestionStore {
     Random? random,
     AiQuestionWriter? writer,
   }) : _random = random ?? Random(),
-       _writer = writer;
+       _writer = writer {
+    // The store that writes with the AI is the one every screen uses for
+    // this database, so one mistake is never written twice at once.
+    if (writer != null) _forDatabase[_database] = this;
+  }
+
+  static final Expando<PracticeQuestionStore> _forDatabase = Expando();
+
+  /// The store the app made for [database] (the one that writes with the
+  /// AI), or a plain one when there is none, as in the older tests.
+  static PracticeQuestionStore of(PracticeDatabase database) =>
+      _forDatabase[database] ?? PracticeQuestionStore(database);
+
+  /// Whether the AI writes stages 1 to 5 (step L.8b). When it does, a
+  /// question built by the old fixed rules is never played.
+  bool get writesWithAi => _writer != null;
+
+  /// The writing under way, by mistake.
+  final Map<String, Future<int>> _writing = {};
 
   final PracticeDatabase _database;
   final Random _random;
@@ -134,6 +152,61 @@ class PracticeQuestionStore {
     };
   }
 
+  /// Makes sure the AI has written the questions of each of [itemIds],
+  /// writing those still to do a few at a time. [onProgress] is told how
+  /// many are ready after each one. Returns why each mistake that could
+  /// not be written failed, by id; empty when all are ready.
+  Future<Map<String, String>> ensureWritten(
+    List<String> itemIds, {
+    void Function(int ready, int total)? onProgress,
+  }) async {
+    final done = await _itemIdsWith(aiWritten: true);
+    final todo = [
+      for (final id in itemIds)
+        if (!done.contains(id)) id,
+    ];
+    var ready = itemIds.length - todo.length;
+    onProgress?.call(ready, itemIds.length);
+    final failures = <String, String>{};
+    for (var i = 0; i < todo.length; i += writingAtOnce) {
+      await Future.wait([
+        for (final id in todo.skip(i).take(writingAtOnce))
+          () async {
+            try {
+              final item = await (_database.select(
+                _database.practiceItems,
+              )..where((row) => row.id.equals(id))).getSingleOrNull();
+              if (item == null) return;
+              if (await _store(item) > 0) {
+                ready++;
+                onProgress?.call(ready, itemIds.length);
+              } else {
+                failures[id] = 'no questions could be written for it';
+              }
+            } catch (e) {
+              failures[id] = '$e';
+            }
+          }(),
+      ]);
+    }
+    return failures;
+  }
+
+  /// The Matching pair the AI gave for the practice item with this id, or
+  /// null when it gave none.
+  Future<MatchPair?> matchPairOf(String itemId) async {
+    final rows = await (_database.select(
+      _database.practiceQuestions,
+    )..where((row) => row.itemId.equals(itemId))).get();
+    for (final row in rows) {
+      final pair = (jsonDecode(row.body) as Map<String, dynamic>)[matchPairKey];
+      if (pair is List && pair.length == 2) {
+        return MatchPair('${pair[0]}', '${pair[1]}');
+      }
+    }
+    return null;
+  }
+
   /// Whether the AI wrote the stored questions of the practice item with
   /// this id (step L.8b).
   Future<bool> hasAiQuestions(String itemId) async =>
@@ -168,7 +241,13 @@ class PracticeQuestionStore {
 
   Future<int> _store(PracticeItem item) async {
     final writer = _writer;
-    if (writer != null) return _storeWritten(item, writer);
+    if (writer != null) {
+      // One writing per mistake at a time: a second ask waits for the
+      // first.
+      return _writing[item.id] ??= _storeWritten(item, writer).whenComplete(() {
+        _writing.remove(item.id);
+      });
+    }
     final questions = questionsFor(item, random: _random);
     await _database.transaction(() async {
       await (_database.delete(

@@ -16,6 +16,7 @@ library;
 import 'dart:convert';
 import 'dart:math';
 
+import 'answer_check.dart';
 import 'question.dart';
 import 'question_builder.dart';
 import 'question_parser.dart';
@@ -234,6 +235,19 @@ class CodePart {
           'the change only removes words, so there is nothing to choose';
     }
   }
+  if (chooseProblem != null) {
+    // Every mistake gets a Choose a correction question (the original's
+    // rule), so when the marks cannot be used as they are, the stretch is
+    // found word by word and widened by a neighbour when one side is empty.
+    final wider = _widerStretch(repair.promptText, window);
+    if (wider != null) {
+      prefix = wider.prefix;
+      middle = wider.written;
+      suffix = wider.suffix;
+      answer = wider.corrected;
+      chooseProblem = null;
+    }
+  }
   final choosePrompt = chooseProblem == null
       ? '$prefix$promptMark$middle$promptMark$suffix'
       : '';
@@ -253,6 +267,56 @@ class CodePart {
   );
 }
 
+final RegExp _edgeClose = RegExp(r'[.,;:!?"»)…]+$');
+
+/// The stretch that differs between [written] and [corrected], word by
+/// word, with one neighbouring word taken in when either side would be
+/// empty (a word only removed or only added). Closing punctuation both
+/// sides share stays outside the stretch. Null when the two are the same.
+({String prefix, String written, String corrected, String suffix})?
+_widerStretch(String written, String corrected) {
+  final w = written.trim().split(RegExp(r'\s+'));
+  final c = corrected.trim().split(RegExp(r'\s+'));
+  var p = 0;
+  while (p < w.length && p < c.length && w[p] == c[p]) {
+    p++;
+  }
+  var s = 0;
+  while (s < w.length - p &&
+      s < c.length - p &&
+      w[w.length - 1 - s] == c[c.length - 1 - s]) {
+    s++;
+  }
+  if (p == w.length && p == c.length) return null;
+  if (w.length - p - s == 0 || c.length - p - s == 0) {
+    if (p > 0) {
+      p--;
+    } else if (s > 0) {
+      s--;
+    }
+  }
+  var midW = w.sublist(p, w.length - s).join(' ');
+  var midC = c.sublist(p, c.length - s).join(' ');
+  if (midW.isEmpty || midC.isEmpty) return null;
+  var close = '';
+  final closeW = _edgeClose.stringMatch(midW) ?? '';
+  final closeC = _edgeClose.stringMatch(midC) ?? '';
+  if (closeW.isNotEmpty && closeW == closeC) {
+    close = closeW;
+    midW = midW.substring(0, midW.length - close.length);
+    midC = midC.substring(0, midC.length - close.length);
+  }
+  if (midW.isEmpty || midC.isEmpty) return null;
+  final before = c.sublist(0, p).join(' ');
+  final after = c.sublist(c.length - s).join(' ');
+  return (
+    prefix: before.isEmpty ? '' : '$before ',
+    written: midW,
+    corrected: midC,
+    suffix: '$close${after.isEmpty ? '' : ' $after'}',
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The prompt
 // ---------------------------------------------------------------------------
@@ -266,13 +330,13 @@ You are given: the sentence as written and as corrected, the part of it that is 
 
 Write these, in Spanish except where English is asked for:
 
-1. choose_wrong_options (Choose a correction): two or three wrong replacements for the bold words. With the right replacement there will be three or four options and exactly one right. A wrong option must be really wrong in this sentence: never the learner's own unchanged wording, never a synonym or another acceptable wording, never a second right answer. Each option replaces the whole bold stretch, so when a word was left out, write whole replacement phrases for the bold words, not single words. Keep the options the same shape and length as the right one.
+1. choose_wrong_options (Choose a correction): three wrong replacements for the bold words. With the right replacement there will be four options and exactly one right. A wrong option must be really wrong in this sentence: never the learner's own unchanged wording, never a synonym or another acceptable wording, never a second right answer. Each option replaces the whole bold stretch, so when a word was left out, write whole replacement phrases for the bold words, not single words. Keep the options the same shape and length as the right one.
 
 2. focus: a focus line of 6 words at most, in English, naming what to look at without giving the answer.
 
 3. hint: a hint of 12 words at most, in plain spoken English, nudging towards the rule. The focus and the hint must never contain the answer, the corrected words or any option. Use no grammar words except masculine, feminine, singular, plural, past, present and subjunctive.
 
-4. fill_gap_options (Fill the gap with options): a new short sentence on the same pattern, not the learner's sentence, with exactly one gap written ___ . Give the right answer and two or three wrong options; exactly one option is right. The rest of the sentence must make only one option fit.
+4. fill_gap_options (Fill the gap with options): a new short sentence on the same pattern, not the learner's sentence, with exactly one gap written ___ . Give the right answer and three wrong options; exactly one option is right. The rest of the sentence must make only one option fit.
 
 5. fill_gap_typed (Fill the gap typed): another new sentence on the same pattern with exactly one gap written ___ . When the answer is a verb form, put the base verb in brackets straight after the gap, for example: Espero que ___ (tener) un buen viaje. Otherwise put nothing in brackets. Give the answer.
 
@@ -492,6 +556,10 @@ List<Map<String, Object?>> assembleQuestions({
     if (ai.meaning.isNotEmpty) 'meaning': ai.meaning,
   };
   List<String> shuffled(List<String> items) => [...items]..shuffle(random);
+  final matchPair =
+      ai.hasPair && ai.pairLeft.isNotEmpty && ai.pairRight.isNotEmpty
+      ? [ai.pairLeft, ai.pairRight]
+      : null;
   return [
     if (part.chooseProblem == null)
       {
@@ -500,7 +568,14 @@ List<Map<String, Object?>> assembleQuestions({
         ...shared,
         'prompt': part.choosePrompt,
         'answers': [part.boldCorrected],
-        'options': shuffled([part.boldCorrected, ...ai.chooseWrongOptions]),
+        'options': shuffled([
+          part.boldCorrected,
+          ...usableWrongOptions(
+            ai.chooseWrongOptions,
+            answer: part.boldCorrected,
+            ownWording: part.boldWritten,
+          ),
+        ]),
         if (part.missingWord) 'missing_word': true,
         'focus': ai.focus,
         'hint': ai.hint,
@@ -511,7 +586,10 @@ List<Map<String, Object?>> assembleQuestions({
       ...shared,
       'prompt': '$newExampleLabel ${ai.fillGapSentence}',
       'answers': [ai.fillGapAnswer],
-      'options': shuffled([ai.fillGapAnswer, ...ai.fillGapWrongOptions]),
+      'options': shuffled([
+        ai.fillGapAnswer,
+        ...usableWrongOptions(ai.fillGapWrongOptions, answer: ai.fillGapAnswer),
+      ]),
     },
     {
       'id': '${mistake.id}-s3',
@@ -522,6 +600,7 @@ List<Map<String, Object?>> assembleQuestions({
       if (part.missingWord) 'missing_word': true,
       'focus': ai.focus,
       'hint': ai.hint,
+      'match_pair': ?matchPair,
     },
     {
       'id': '${mistake.id}-s4',
@@ -538,6 +617,30 @@ List<Map<String, Object?>> assembleQuestions({
       'answers': [ai.spotCorrected],
     },
   ];
+}
+
+/// The key on a stored Repair question that carries the mistake's
+/// Matching pair, when the AI gave one.
+const String matchPairKey = 'match_pair';
+
+/// The wrong options that can be offered, three at most: never the right
+/// answer, never his own wording, and none twice. The code takes these
+/// out so a slip by the AI does not cost the mistake its question.
+List<String> usableWrongOptions(
+  List<String> wrong, {
+  required String answer,
+  String ownWording = '',
+}) {
+  final taken = <String>{normaliseAnswer(answer)};
+  if (ownWording.trim().isNotEmpty) taken.add(normaliseAnswer(ownWording));
+  final kept = <String>[];
+  for (final option in wrong) {
+    final key = normaliseAnswer(option);
+    if (key.isEmpty || !taken.add(key)) continue;
+    kept.add(option.trim());
+    if (kept.length == 3) break;
+  }
+  return kept;
 }
 
 int wordCount(String text) =>
@@ -581,6 +684,10 @@ enum CheckEffect {
 
   /// The focus line and the hint are left off; the questions are kept.
   dropsFocusAndHint,
+
+  /// Asked for once more; if it still fails the question is kept, because
+  /// it can be played and no mistake may go without its question.
+  retryThenKeep,
 
   /// Shown in the test program's report only.
   noteOnly,
@@ -658,10 +765,18 @@ List<QuestionCheck> findQuestionProblems({
   if (part.chooseProblem == null) {
     for (final o in ai.chooseWrongOptions) {
       if (sameKey(o) == sameKey(part.boldWritten)) {
-        add('Choose a correction offers his own wording "$o"', 's1');
+        add(
+          'Choose a correction offers his own wording "$o" (taken out)',
+          's1',
+          CheckEffect.noteOnly,
+        );
       }
       if (sameKey(o) == sameKey(part.boldCorrected)) {
-        add('Choose a correction offers the right answer twice', 's1');
+        add(
+          'Choose a correction offers the right answer twice (taken out)',
+          's1',
+          CheckEffect.noteOnly,
+        );
       }
     }
   }
@@ -672,6 +787,7 @@ List<QuestionCheck> findQuestionProblems({
       add(
         'Choose a correction has ${options.length} options, not 3 or 4',
         's1',
+        CheckEffect.retryThenKeep,
       );
     }
     final putBack = choose.replaceMarkedSpans(part.boldCorrected);
@@ -691,7 +807,11 @@ List<QuestionCheck> findQuestionProblems({
     if (gaps != 1) add('$name has $gaps gaps, not one', stage);
     if (answer.isEmpty) add('$name has no answer', stage);
     if (isOwnSentence(sentence.replaceAll('___', answer))) {
-      add('$name is his own sentence, not a new one', stage);
+      add(
+        '$name is his own sentence, not a new one',
+        stage,
+        CheckEffect.retryThenKeep,
+      );
     }
   }
 
@@ -701,9 +821,18 @@ List<QuestionCheck> findQuestionProblems({
     ai.fillGapSentence,
     ai.fillGapAnswer,
   );
-  final fillOptions = 1 + ai.fillGapWrongOptions.length;
+  final fillOptions =
+      1 +
+      usableWrongOptions(
+        ai.fillGapWrongOptions,
+        answer: ai.fillGapAnswer,
+      ).length;
   if (fillOptions < 3 || fillOptions > 4) {
-    add('Fill the gap with options has $fillOptions options', 's2');
+    add(
+      'Fill the gap with options has $fillOptions options',
+      's2',
+      CheckEffect.retryThenKeep,
+    );
   }
   gapChecks('Fill the gap typed', 's4', ai.typedSentence, ai.typedAnswer);
   if (RegExp(r'\(').hasMatch(ai.typedSentence) &&
@@ -711,6 +840,7 @@ List<QuestionCheck> findQuestionProblems({
     add(
       'Fill the gap typed has brackets, but not straight after the gap',
       's4',
+      CheckEffect.retryThenKeep,
     );
   }
 
@@ -718,7 +848,11 @@ List<QuestionCheck> findQuestionProblems({
     add('Spot the error has marks or a gap', 's5');
   }
   if (isOwnSentence(ai.spotSentence)) {
-    add('Spot the error is his own sentence, not a new one', 's5');
+    add(
+      'Spot the error is his own sentence, not a new one',
+      's5',
+      CheckEffect.retryThenKeep,
+    );
   }
   final spotSame = ai.spotSentence.trim() == ai.spotCorrected.trim();
   if (part.spotErrorAlreadyCorrect && !spotSame) {
@@ -726,12 +860,14 @@ List<QuestionCheck> findQuestionProblems({
       'Spot the error was to be already correct, but its corrected version '
           'differs',
       's5',
+      CheckEffect.retryThenKeep,
     );
   }
   if (!part.spotErrorAlreadyCorrect && spotSame) {
     add(
       'Spot the error was to have the mistake, but it is already correct',
       's5',
+      CheckEffect.retryThenKeep,
     );
   }
 
@@ -834,7 +970,9 @@ Map<String, Object?>? matchRoundFrom(List<AiPart> parts) {
 /// Questions without it were built by the old fixed rules and are written
 /// again by the AI.
 const String writtenByKey = 'written_by';
-const String writtenByAi = 'ai';
+// The number goes up when the way questions are written changes, so every
+// mistake is written once more.
+const String writtenByAi = 'ai-2';
 
 /// The questions the app keeps from [questions] after [problems]: a
 /// question a check refused is left out, and when the focus line or the
@@ -862,3 +1000,10 @@ List<Map<String, Object?>> keptQuestions(
         },
   ];
 }
+
+/// Whether [problems] call for the questions to be asked for once more.
+bool wantsAnotherTry(List<QuestionCheck> problems) => problems.any(
+  (p) =>
+      p.effect == CheckEffect.dropsQuestion ||
+      p.effect == CheckEffect.retryThenKeep,
+);

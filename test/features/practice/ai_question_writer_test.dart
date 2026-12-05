@@ -128,25 +128,79 @@ void main() {
       await addPreviewGroup(database);
       final ai = FakeAi([(_) => 'not json']);
       expect(await writerFor(ai).write(await item('P1')), isNull);
-      expect(ai.requests, hasLength(2));
+      expect(ai.requests, hasLength(maxAttempts));
     });
 
-    test('a question that fails its check twice is left out; the rest '
-        'are kept', () async {
+    test('his own wording or the right answer among the options is taken '
+        'out by the code, and the question is kept', () async {
       await addPreviewGroup(database);
-      String ownWording(String request) {
+      String slips(String request) {
         final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
-        json['choose_wrong_options'] = ['en', 'xxdos'];
+        json['choose_wrong_options'] = ['en', 'A', 'xxuno', 'xxdos', 'xxuno'];
         return jsonEncode(json);
       }
 
-      final ai = FakeAi([ownWording]);
+      final ai = FakeAi([slips]);
+      // P1: "Voy en la playa." corrected to "Voy a la playa."
       final written = (await writerFor(ai).write(await item('P1')))!;
-      expect(ai.requests, hasLength(2));
+      expect(ai.requests, hasLength(1));
+      expect(written, hasLength(5));
+      final choose = questionFromJson(written.first);
+      expect(choose.options!.toSet(), {'a', 'xxuno', 'xxdos'});
+    });
+
+    test('a new sentence that fails a check is asked for again, and kept '
+        'if it still fails, so no mistake goes without its question', () async {
+      await addPreviewGroup(database);
+      String ownSentence(String request) {
+        final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
+        json['fill_gap_typed'] = {
+          'sentence': 'Voy ___ la playa.',
+          'answer': 'a',
+        };
+        return jsonEncode(json);
+      }
+
+      final ai = FakeAi([ownSentence]);
+      final written = (await writerFor(ai).write(await item('P1')))!;
+      expect(ai.requests, hasLength(maxAttempts));
+      expect(written, hasLength(5));
+
+      final second = FakeAi([ownSentence, goodReply]);
+      await writerFor(second).write(await item('P1'));
+      expect(second.requests, hasLength(2));
+    });
+
+    test('a question that cannot be played is left out; the rest are '
+        'kept', () async {
+      await addPreviewGroup(database);
+      String noGap(String request) {
+        final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
+        json['fill_gap_typed'] = {'sentence': 'Sin hueco.', 'answer': 'a'};
+        return jsonEncode(json);
+      }
+
+      final written = (await writerFor(
+        FakeAi([noGap]),
+      ).write(await item('P1')))!;
       expect(
         [for (final q in written) q['id']],
-        ['P1-s2', 'P1-s3', 'P1-s4', 'P1-s5'],
+        ['P1-s1', 'P1-s2', 'P1-s3', 'P1-s5'],
       );
+    });
+
+    test('a word that was only removed still gets a stage 1 question: '
+        'the word before it is bold too', () {
+      const mistake = PromptMistake(
+        id: 'R',
+        written: 'Me gusta mucho yo.',
+        corrected: 'Me gusta mucho.',
+        category: 'Grammar',
+      );
+      final part = codePartFor(mistake, random: Random(1)).part!;
+      expect(part.chooseProblem, isNull);
+      expect(part.choosePrompt, 'Me gusta **mucho yo**.');
+      expect(part.boldCorrected, 'mucho');
     });
 
     test('a hint that gives the answer away is left off', () async {
@@ -182,6 +236,9 @@ void main() {
       );
       expect(all.any((q) => q.game == GameType.order), isTrue);
 
+      // Matching is made from the AI's pairs: the stand-in gave none.
+      expect(all.any((q) => q.game == GameType.match), isFalse);
+
       // Done once: nothing more to write.
       expect(await store.buildMissing(), 0);
       expect(ai.requests, hasLength(5));
@@ -210,6 +267,92 @@ void main() {
       ).buildMissing();
       expect(await previewSnapshot(database), before);
       expect(await previewQuestionsForGroup(database, groupId), isNotEmpty);
+    });
+  });
+
+  group('opening a group', () {
+    test('old questions are never played: only mistakes the AI has '
+        'written show, and writing them reports progress', () async {
+      final groupId = await addPreviewGroup(database);
+      final ai = FakeAi([goodReply]);
+      final store = PracticeQuestionStore(database, writer: writerFor(ai));
+      expect(identical(PracticeQuestionStore.of(database), store), isTrue);
+
+      // Nothing written yet: nothing to play, not the old questions.
+      expect(await previewQuestionsForGroup(database, groupId), isEmpty);
+
+      final progress = <String>[];
+      final failures = await store.ensureWritten(
+        await previewItemIds(database, groupId),
+        onProgress: (ready, total) => progress.add('$ready/$total'),
+      );
+      expect(failures, isEmpty);
+      expect(progress.first, '0/5');
+      expect(progress.last, '5/5');
+
+      final all = await previewQuestionsForGroup(database, groupId);
+      for (final stage in [
+        LadderStage.one,
+        LadderStage.two,
+        LadderStage.three,
+        LadderStage.four,
+        LadderStage.five,
+      ]) {
+        expect(
+          {for (final q in questionsAtStage(all, stage)) q.item},
+          {'P1', 'P2', 'P3', 'P4', 'P5'},
+          reason: '$stage',
+        );
+      }
+    });
+
+    test('a failed call is reported with its reason, and those mistakes '
+        'are left out, not shown in the old form', () async {
+      final groupId = await addPreviewGroup(database);
+      final ai = FakeAi([goodReply])..fails = true;
+      final store = PracticeQuestionStore(database, writer: writerFor(ai));
+      final failures = await store.ensureWritten(
+        await previewItemIds(database, groupId),
+      );
+      expect(failures, hasLength(5));
+      expect(failures.values.first, contains('offline'));
+      expect(await previewQuestionsForGroup(database, groupId), isEmpty);
+    });
+
+    test('one mistake is never written twice at once', () async {
+      final groupId = await addPreviewGroup(database);
+      final ai = FakeAi([goodReply]);
+      final store = PracticeQuestionStore(database, writer: writerFor(ai));
+      final ids = await previewItemIds(database, groupId);
+      await Future.wait([store.buildMissing(), store.ensureWritten(ids)]);
+      expect(ai.requests.length, lessThanOrEqualTo(8));
+      expect(await store.ensureWritten(ids), isEmpty);
+    });
+
+    test('Matching is made from the pattern pairs the AI gave', () async {
+      final groupId = await addPreviewGroup(database);
+      var n = 0;
+      String withPair(String request) {
+        final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
+        n++;
+        json['match_pair'] = {
+          'has_pair': true,
+          'left': 'verbo$n',
+          'right': 'prep$n',
+        };
+        return jsonEncode(json);
+      }
+
+      final store = PracticeQuestionStore(
+        database,
+        writer: writerFor(FakeAi([withPair])),
+      );
+      await store.ensureWritten(await previewItemIds(database, groupId));
+      final all = await previewQuestionsForGroup(database, groupId);
+      final match = all.last;
+      expect(match.game, GameType.match);
+      expect(match.pairs, hasLength(5));
+      expect(match.pairs.first.left, startsWith('verbo'));
     });
   });
 

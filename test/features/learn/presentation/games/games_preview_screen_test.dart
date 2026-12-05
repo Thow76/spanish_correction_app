@@ -10,7 +10,10 @@ import 'package:spanish_correction_app/features/learn/presentation/games/game_fr
 import 'package:spanish_correction_app/features/learn/presentation/games/games_preview_screen.dart';
 import 'package:spanish_correction_app/features/learn/presentation/make_group_screen.dart';
 import 'package:spanish_correction_app/features/practice/application/games_preview.dart';
+import 'package:spanish_correction_app/features/corrections/data/openai_chat_completions_client.dart';
+import 'package:spanish_correction_app/features/practice/application/ai_question_writer.dart';
 import 'package:spanish_correction_app/features/practice/data/practice_database.dart';
+import 'package:spanish_correction_app/features/practice/data/practice_question_store.dart';
 import 'package:spanish_correction_app/features/practice/domain/question.dart';
 
 import '../../../practice/games_preview_test_support.dart';
@@ -153,6 +156,43 @@ void main() {
     expect(find.byKey(const ValueKey('preview-start')), findsOneWidget);
 
     expect((await tester.runAsync(() => previewSnapshot(database)))!, before);
+  });
+
+  testWidgets('with the AI writing the questions, a failed call is shown '
+      'with its reason and no old question is played', (tester) async {
+    tallView(tester);
+    final groupId = await group(tester);
+    PracticeQuestionStore(
+      database,
+      writer: AiQuestionWriter(
+        model: 'gpt-5.5',
+        call:
+            ({
+              required model,
+              required systemPrompt,
+              required messages,
+              stageLabel = '',
+              responseFormat,
+              responseTimeout = Duration.zero,
+            }) async => throw const ChatCompletionsException('no connection'),
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GamesPreviewScreen(database: database, groupId: groupId),
+      ),
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(
+      find.byKey(const ValueKey('preview-writing-problem')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('no connection'), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-writing-retry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-none')), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-start')), findsNothing);
   });
 
   testWidgets('a group with no questions says so', (tester) async {

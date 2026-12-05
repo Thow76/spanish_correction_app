@@ -4,9 +4,12 @@
 ///
 /// The code decides how much of the sentence is shown, which words are
 /// bold, and whether Spot the error is already correct; the AI writes the
-/// rest. Every question passes the checks before it is kept. A reply that
-/// cannot be read, or that loses a question to the checks, is asked for
-/// once more, and the better of the two is kept.
+/// rest. Every question passes the checks before it is kept. Small slips
+/// (his own wording offered as an option, the right answer twice) are put
+/// right by the code. A reply that cannot be read, or that fails a check,
+/// is asked for again, up to [maxAttempts] times, and the best is kept: a
+/// question is left out only when it cannot be played at all, because
+/// every mistake has a question at every stage.
 library;
 
 import 'dart:math';
@@ -27,6 +30,9 @@ typedef QuestionWriterCall =
       Map<String, Object?>? responseFormat,
       Duration responseTimeout,
     });
+
+/// How many times one mistake's questions are asked for at most.
+const int maxAttempts = 3;
 
 /// How long one call may take: the questions are a long reply.
 const Duration questionWriterTimeout = Duration(seconds: 120);
@@ -64,7 +70,8 @@ class AiQuestionWriter {
     if (part == null) return null;
 
     List<Map<String, Object?>>? best;
-    for (var attempt = 0; attempt < 2; attempt++) {
+    var bestScore = -1;
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
       final reply = await _call(
         model: model,
         systemPrompt: questionPromptInstructions,
@@ -92,8 +99,13 @@ class AiQuestionWriter {
         questions: questions,
       );
       final kept = keptQuestions(questions, problems);
-      if (best == null || kept.length > best.length) best = kept;
-      if (kept.length == questions.length) break;
+      // More questions kept is better; then fewer checks failed.
+      final score = kept.length * 100 - problems.length;
+      if (score > bestScore) {
+        best = kept;
+        bestScore = score;
+      }
+      if (!wantsAnotherTry(problems)) break;
     }
     return best == null || best.isEmpty ? null : best;
   }

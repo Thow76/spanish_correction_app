@@ -8,6 +8,7 @@ import '../../../../shared/widgets/app_header.dart';
 import '../../../../shared/widgets/primary_action_button.dart';
 import '../../../practice/application/games_preview.dart';
 import '../../../practice/data/practice_database.dart';
+import '../../../practice/data/practice_question_store.dart';
 import '../../../practice/domain/question.dart';
 import '../../../practice/domain/stage_ladder.dart';
 import 'game_screen_for.dart';
@@ -72,7 +73,34 @@ class _GamesPreviewScreenState extends State<GamesPreviewScreen> {
     _load();
   }
 
+  /// While the AI writes the group's questions: how many mistakes are
+  /// ready and how many there are.
+  ({int ready, int total})? _writing;
+
+  /// Why some mistakes have no questions yet, when writing them failed.
+  String? _writingProblem;
+
   Future<void> _load() async {
+    final store = PracticeQuestionStore.of(widget.database);
+    if (store.writesWithAi) {
+      // Every mistake's questions are written before anything is played,
+      // so the group never shows a mix of new and old questions.
+      final ids = await previewItemIds(widget.database, widget.groupId);
+      final failures = await store.ensureWritten(
+        ids,
+        onProgress: (ready, total) {
+          if (mounted) {
+            setState(() => _writing = (ready: ready, total: total));
+          }
+        },
+      );
+      if (!mounted) return;
+      _writingProblem = failures.isEmpty
+          ? null
+          : 'Questions could not be written for ${failures.length} of '
+                '${ids.length} mistakes, so they are left out for now. '
+                'Reason: ${failures.values.first}';
+    }
     final questions = await previewQuestionsForGroup(
       widget.database,
       widget.groupId,
@@ -84,6 +112,7 @@ class _GamesPreviewScreenState extends State<GamesPreviewScreen> {
     if (!mounted) return;
     final stages = stagesInPreview(questions);
     setState(() {
+      _writing = null;
       _all = questions;
       _groupStage = groupStage;
       _stage = stages.contains(groupStage)
@@ -116,8 +145,25 @@ class _GamesPreviewScreenState extends State<GamesPreviewScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 390),
             child: questions == null
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.cyan),
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(color: AppColors.cyan),
+                        if (_writing != null) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          Text(
+                            'Writing questions: ${_writing!.ready} of '
+                            '${_writing!.total} mistakes ready',
+                            key: const ValueKey('preview-writing'),
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   )
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -134,6 +180,29 @@ class _GamesPreviewScreenState extends State<GamesPreviewScreen> {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
+                      if (_writingProblem != null) ...[
+                        Text(
+                          _writingProblem!,
+                          key: const ValueKey('preview-writing-problem'),
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        PrimaryActionButton(
+                          key: const ValueKey('preview-writing-retry'),
+                          label: 'Try again',
+                          onPressed: () {
+                            setState(() {
+                              _all = null;
+                              _writingProblem = null;
+                            });
+                            _load();
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
                       ..._page(_all!, questions, finished: index != null),
                     ],
                   ),

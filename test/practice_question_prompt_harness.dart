@@ -68,7 +68,6 @@ const int defaultQuestionsRows = 10;
 // The mistakes
 // ---------------------------------------------------------------------------
 
-
 /// A few made-up mistakes kept in the program, so every kind is tried even
 /// when his own rows have none: a missing word, a mistake in two places, a
 /// verb form, a preposition and a long sentence.
@@ -730,9 +729,11 @@ void main() {
       expect(r.problems, contains(contains('offers his own wording "de"')));
     });
 
-    test('two right options are caught by the parser', () {
-      final r = resultWith(edited('choose_wrong_options', ['en', 'a']));
-      expect(r.problems.join('\n'), contains('does not parse'));
+    test('the right answer offered twice is taken out by the code', () {
+      final r = resultWith(edited('choose_wrong_options', ['en', 'a', 'por']));
+      expect(r.problems.join('\n'), contains('right answer twice'));
+      final choose = questionFromJson(r.questions.first);
+      expect(choose.options!.toSet(), {'en', 'a', 'por'});
     });
 
     test('a hint that gives the answer, or is too long, is caught', () {
