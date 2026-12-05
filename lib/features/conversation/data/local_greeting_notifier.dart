@@ -24,7 +24,14 @@ class LocalGreetingNotifier
 
   /// The group Android files these notifications under in the phone's
   /// settings, where the learner can silence them.
-  static const channelId = 'partner_greetings';
+  ///
+  /// The greetings pop up at the top of the screen (high importance). The
+  /// first group, 'partner_greetings', only placed them quietly in the
+  /// notification list; Android fixes a group's importance once it is
+  /// made, so the greetings moved to a new group and the old one is
+  /// removed (build step 5.3).
+  static const channelId = 'partner_greetings_popup';
+  static const oldChannelId = 'partner_greetings';
   static const channelName = 'Partner greetings';
   static const channelDescription =
       'An invitation to chat at the times you set.';
@@ -78,8 +85,28 @@ class LocalGreetingNotifier
         }
       },
     );
+    try {
+      await _android!.deleteNotificationChannel(channelId: oldChannelId);
+    } catch (_) {
+      // Left in the phone's settings; it is no longer used.
+    }
     return true;
   }();
+
+  /// To the minute when the phone allows it (Settings, Apps, Corregir,
+  /// "Alarms and reminders"); otherwise close to the set time, which
+  /// Android may put back by several minutes, up to an hour for a time
+  /// set far ahead (build step 5.3).
+  Future<AndroidScheduleMode> _greetingScheduleMode() async {
+    try {
+      if (await _android!.canScheduleExactNotifications() ?? false) {
+        return AndroidScheduleMode.exactAllowWhileIdle;
+      }
+    } catch (_) {
+      // Close to the time, then.
+    }
+    return AndroidScheduleMode.inexactAllowWhileIdle;
+  }
 
   @override
   Future<bool> askPermission() async {
@@ -115,12 +142,14 @@ class LocalGreetingNotifier
           channelId,
           channelName,
           channelDescription: channelDescription,
+          // Pops up at the top of the screen, not only in the list.
+          importance: Importance.high,
+          priority: Priority.high,
         ),
       ),
-      // Close to the set time rather than exact to the minute, which would
-      // need a further permission (the build plan makes exact timing
-      // optional). It still arrives when the phone is resting.
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      // Exact to the minute where the phone allows it, otherwise close to
+      // the set time. Either way it arrives when the phone is resting.
+      androidScheduleMode: await _greetingScheduleMode(),
     );
   }
 
