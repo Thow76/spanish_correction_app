@@ -10,7 +10,9 @@ library;
 
 import 'stage_ladder.dart';
 
-/// The sizes a Guided group may be made at (G6).
+/// The group sizes the learner chooses from (G6, changed 5 December 2026).
+/// Each is the most a group can hold, not an exact amount: a group holds
+/// the chosen size or the number of mistakes waiting, whichever is smaller.
 const List<int> guidedGroupSizes = [5, 10, 15];
 
 /// The largest Guided group. More mistakes than this are split.
@@ -49,20 +51,28 @@ const List<Duration> stageGaps = [
 /// stage 6. A group that passes it is finished and its mistakes are retired.
 const int finalRoundRank = consolidationRank;
 
-/// Whether a Guided group may be made with [size] mistakes.
+/// Whether [size] is one of the sizes the learner chooses from: 5, 10 or
+/// 15. Each is the most a group holds (G6, changed 5 December 2026).
 bool isGuidedGroupSize(int size) => guidedGroupSizes.contains(size);
 
-/// Whether [count] mistakes can be made into Guided groups: 5, 10 or 15
-/// make one group, and more than 15 are split ([suggestedSplit]).
-bool canMakeGroupsFrom(int count) =>
-    isGuidedGroupSize(count) || count > largestGuidedGroup;
+/// Whether [count] mistakes can be made into Guided groups: any number from
+/// 1 to 15 makes one group, and more than 15 are split ([suggestedSplit]).
+/// None make nothing (G6, changed 5 December 2026).
+bool canMakeGroupsFrom(int count) => count >= 1;
+
+/// How many mistakes a group holds when the learner chooses [chosenSize]
+/// (5, 10 or 15) and [waiting] mistakes are there to draw on: whichever is
+/// smaller. 3 waiting with 5 chosen make a group of 3; 12 waiting with 5
+/// chosen make a group of 5, and the other 7 stay waiting.
+int groupSizeHeld(int chosenSize, int waiting) =>
+    waiting < chosenSize ? (waiting < 0 ? 0 : waiting) : chosenSize;
 
 /// The counts the learner can choose from when [waiting] mistakes are there
-/// to draw on: each of 5, 10 and 15 that [waiting] can fill and, when more
-/// than 15 are waiting, all of them, to be split.
+/// to draw on: always 5, 10 and 15, each the most the group will hold, and,
+/// when more than 15 are waiting, all of them, to be split. With none
+/// waiting the choices are still listed, but nothing can be stored.
 List<int> groupCountsOnOffer(int waiting) => [
-  for (final size in guidedGroupSizes)
-    if (size <= waiting) size,
+  ...guidedGroupSizes,
   if (waiting > largestGuidedGroup) waiting,
 ];
 

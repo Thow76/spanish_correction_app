@@ -14,6 +14,7 @@ import '../../conversation/application/greeting_notifications.dart';
 import '../../conversation/data/chat_microphone_settings_store.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
+import '../../learn/presentation/portuguese_learn_screen.dart';
 import '../../practice/application/practice_reminders.dart';
 import '../../practice/presentation/practice_reminder_settings_screen.dart';
 import '../../practice/application/practice_copies.dart';
@@ -64,8 +65,8 @@ class AppShell extends StatefulWidget {
   /// means no copy is made.
   final PracticeCopies? practiceCopies;
 
-  /// The games' database, for making a Guided group from Learn (step L.2).
-  /// None means Learn does not offer it.
+  /// The games' database, for the games' start screen in Learn (steps L.1
+  /// and L.2). None means Learn shows only how to save mistakes.
   final PracticeDatabase? practiceDatabase;
 
   /// What chats need: their store, the partner and the phone's speech
@@ -228,14 +229,21 @@ class _AppShellState extends State<AppShell> {
         repositoryController: widget.repositoryController,
         language: widget.language,
       ),
-      LearnScreen(
-        repositoryController: widget.repositoryController,
-        transcriptionService: widget.transcriptionService,
-        correctionService: widget.correctionService,
-        walkthroughService: widget.walkthroughService,
-        language: widget.language,
-        practiceDatabase: widget.practiceDatabase,
-      ),
+      // Learn opens on the games for Spanish (decision G9; build step
+      // L.1). Portuguese has no games yet and keeps its Learn page.
+      if (_hasHome)
+        LearnScreen(
+          database: widget.practiceDatabase,
+          language: widget.language,
+          practiceReminders: widget.practiceReminders,
+        )
+      else
+        PortugueseLearnScreen(
+          repositoryController: widget.repositoryController,
+          transcriptionService: widget.transcriptionService,
+          correctionService: widget.correctionService,
+          walkthroughService: widget.walkthroughService,
+        ),
     ];
 
     return Scaffold(

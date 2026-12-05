@@ -105,9 +105,11 @@ void main() {
     expect(find.text('Grammar: Agreement (3)'), findsOneWidget);
 
     await tapKey(tester, 'make-group-subcategory-prepositions');
-    // Six are waiting: 5 can be made, 10 and 15 cannot.
+    // Six are waiting: 5, 10 and 15 are always offered (G6, changed 5
+    // December 2026: each is the most a group holds).
     expect(find.byKey(const ValueKey('make-group-count-5')), findsOneWidget);
-    expect(find.byKey(const ValueKey('make-group-count-10')), findsNothing);
+    expect(find.byKey(const ValueKey('make-group-count-10')), findsOneWidget);
+    expect(find.byKey(const ValueKey('make-group-count-15')), findsOneWidget);
 
     await tapKey(tester, 'make-group-count-5');
     await tapKey(tester, 'make-group-store');
@@ -127,17 +129,94 @@ void main() {
     expect(find.textContaining('4 mistakes are waiting'), findsOneWidget);
   });
 
-  testWidgets('too few in a subcategory: the screen says so and stores '
-      'nothing', (tester) async {
+  testWidgets('3 waiting with 5 chosen: the screen says so and stores a '
+      'group of 3', (tester) async {
     await tester.runAsync(() => addMistakes('p', 3));
     await open(tester);
 
     await tapKey(tester, 'make-group-by-subcategory');
     await tapKey(tester, 'make-group-subcategory-prepositions');
+    for (final size in [5, 10, 15]) {
+      expect(
+        find.byKey(ValueKey('make-group-count-$size')),
+        findsOneWidget,
+        reason: '$size is always offered',
+      );
+    }
 
-    expect(find.byKey(const ValueKey('make-group-too-few')), findsOneWidget);
+    await tapKey(tester, 'make-group-count-5');
+    expect(
+      find.text('3 mistakes are waiting, so this group will hold 3.'),
+      findsOneWidget,
+    );
     await tapKey(tester, 'make-group-store');
-    expect(await groups(tester), isEmpty);
+
+    final stored = await groups(tester);
+    expect(stored.single.size, 3);
+    expect(
+      find.text('Stage 1 · 3 mistakes · Grammar: Prepositions'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('7 waiting with 10 chosen make a group of 7', (tester) async {
+    await tester.runAsync(() => addMistakes('g', 7));
+    await open(tester);
+
+    await tapKey(tester, 'make-group-category-Grammar');
+    await tapKey(tester, 'make-group-count-10');
+    expect(
+      find.text('7 mistakes are waiting, so this group will hold 7.'),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'make-group-store');
+
+    expect((await groups(tester)).single.size, 7);
+  });
+
+  testWidgets('12 waiting with 15 chosen make a group of 12', (tester) async {
+    await tester.runAsync(() => addMistakes('g', 12));
+    await open(tester);
+
+    await tapKey(tester, 'make-group-category-Grammar');
+    await tapKey(tester, 'make-group-count-15');
+    expect(
+      find.text('12 mistakes are waiting, so this group will hold 12.'),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'make-group-store');
+
+    expect((await groups(tester)).single.size, 12);
+  });
+
+  testWidgets('12 waiting with 5 chosen make a group of 5; 7 stay waiting', (
+    tester,
+  ) async {
+    await tester.runAsync(() => addMistakes('g', 12));
+    await open(tester);
+
+    await tapKey(tester, 'make-group-category-Grammar');
+    await tapKey(tester, 'make-group-count-5');
+    expect(find.byKey(const ValueKey('make-group-holds')), findsNothing);
+    await tapKey(tester, 'make-group-store');
+
+    expect((await groups(tester)).single.size, 5);
+    expect(find.textContaining('7 mistakes are waiting'), findsOneWidget);
+  });
+
+  testWidgets('1 waiting with 5 chosen makes a group of 1', (tester) async {
+    await tester.runAsync(() => addMistakes('g', 1));
+    await open(tester);
+
+    await tapKey(tester, 'make-group-category-Grammar');
+    await tapKey(tester, 'make-group-count-5');
+    expect(
+      find.text('1 mistake is waiting, so this group will hold 1.'),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'make-group-store');
+
+    expect((await groups(tester)).single.size, 1);
   });
 
   testWidgets('stage 1 starts as one kind; the learner can change it to '
@@ -153,10 +232,12 @@ void main() {
     });
     await open(tester);
 
-    // One kind: a category has to be chosen, and neither holds five.
+    // One kind: a category has to be chosen. Grammar holds four, so a
+    // group of 5 would hold all four.
     expect(find.byKey(const ValueKey('make-group-category-all')), findsNothing);
     await tapKey(tester, 'make-group-category-Grammar');
-    expect(find.byKey(const ValueKey('make-group-too-few')), findsOneWidget);
+    await tapKey(tester, 'make-group-count-5');
+    expect(find.textContaining('so this group will hold 4'), findsOneWidget);
 
     await tapKey(tester, 'make-group-mixed');
     await tapKey(tester, 'make-group-category-all');
@@ -207,20 +288,19 @@ void main() {
     expect([for (final group in stored) group.size], [11, 11]);
   });
 
-  testWidgets('picked by hand: only 5, 10, 15 or more than 15 can be '
-      'stored, in the order picked', (tester) async {
+  testWidgets('picked by hand: none chosen stores nothing; any number from '
+      '1 to 15 makes one group, in the order picked', (tester) async {
     await tester.runAsync(() => addMistakes('m', 7));
     await open(tester);
 
     await tapKey(tester, 'make-group-by-hand');
-    for (final id in ['m7', 'm2', 'm5', 'm1']) {
-      await tapKey(tester, 'make-group-mistake-$id');
-    }
-    expect(find.textContaining('4 chosen. Choose 5, 10, 15'), findsOneWidget);
+    expect(find.textContaining('None chosen yet'), findsOneWidget);
     await tapKey(tester, 'make-group-store');
     expect(await groups(tester), isEmpty);
 
-    await tapKey(tester, 'make-group-mistake-m3');
+    for (final id in ['m7', 'm2', 'm5', 'm1', 'm3']) {
+      await tapKey(tester, 'make-group-mistake-$id');
+    }
     expect(find.textContaining('5 chosen. This makes one group'), findsOne);
     await tapKey(tester, 'make-group-store');
 
@@ -234,6 +314,20 @@ void main() {
     // The two left over can still be picked; the five stored cannot.
     expect(find.byKey(const ValueKey('make-group-mistake-m4')), findsOneWidget);
     expect(find.byKey(const ValueKey('make-group-mistake-m7')), findsNothing);
+  });
+
+  testWidgets('picked by hand, 1 mistake makes a group of 1', (tester) async {
+    await tester.runAsync(() => addMistakes('m', 3));
+    await open(tester);
+
+    await tapKey(tester, 'make-group-by-hand');
+    await tapKey(tester, 'make-group-mistake-m2');
+    expect(find.textContaining('1 chosen. This makes one group'), findsOne);
+    await tapKey(tester, 'make-group-store');
+
+    final stored = await groups(tester);
+    expect(stored.single.size, 1);
+    expect(stored.single.group.kind, PracticeGroupKind.handPicked);
   });
 
   testWidgets('picked by hand, more than 15: the split is offered', (

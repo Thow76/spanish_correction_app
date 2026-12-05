@@ -5,7 +5,7 @@ import 'package:spanish_correction_app/features/practice/domain/guided_rules.dar
 
 void main() {
   group('group sizes and the split', () {
-    test('a Guided group is made at 5, 10 or 15', () {
+    test('the sizes chosen from are 5, 10 and 15', () {
       expect(guidedGroupSizes, [5, 10, 15]);
       for (final size in [5, 10, 15]) {
         expect(isGuidedGroupSize(size), isTrue);
@@ -45,22 +45,30 @@ void main() {
     });
   });
 
-  group('what the Make a group screen may offer', () {
-    test('5, 10, 15 and anything above 15 can be made into groups', () {
-      for (final count in [5, 10, 15, 16, 22, 40]) {
+  group('what the Make a group screen may offer (G6, changed 5 December '
+      '2026)', () {
+    test('any number of mistakes from 1 up can be made into groups', () {
+      for (final count in [1, 3, 4, 5, 7, 10, 12, 15, 16, 22, 40]) {
         expect(canMakeGroupsFrom(count), isTrue, reason: '$count');
       }
-      for (final count in [0, 1, 4, 6, 9, 11, 14]) {
-        expect(canMakeGroupsFrom(count), isFalse, reason: '$count');
+      expect(canMakeGroupsFrom(0), isFalse);
+    });
+
+    test('5, 10 and 15 are always offered, however many are waiting', () {
+      for (final waiting in [0, 1, 3, 4, 5, 7, 12, 15]) {
+        expect(groupCountsOnOffer(waiting), [5, 10, 15], reason: '$waiting');
       }
     });
 
-    test('only the sizes the waiting mistakes can fill are offered', () {
-      expect(groupCountsOnOffer(0), isEmpty);
-      expect(groupCountsOnOffer(4), isEmpty);
-      expect(groupCountsOnOffer(5), [5]);
-      expect(groupCountsOnOffer(12), [5, 10]);
-      expect(groupCountsOnOffer(15), [5, 10, 15]);
+    test('a group holds the chosen size or the number waiting, whichever '
+        'is smaller', () {
+      expect(groupSizeHeld(5, 3), 3);
+      expect(groupSizeHeld(10, 7), 7);
+      expect(groupSizeHeld(15, 12), 12);
+      expect(groupSizeHeld(5, 12), 5);
+      expect(groupSizeHeld(5, 1), 1);
+      expect(groupSizeHeld(5, 0), 0);
+      expect(groupSizeHeld(10, 10), 10);
     });
 
     test('with more than 15 waiting, all of them are offered as well', () {

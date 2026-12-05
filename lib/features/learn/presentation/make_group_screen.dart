@@ -6,6 +6,7 @@ import '../../../shared/design/app_spacing.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../../shared/widgets/primary_action_button.dart';
 import '../../practice/application/guided_practice.dart';
+import '../../practice/application/learn_start.dart';
 import '../../practice/data/practice_database.dart';
 import '../../practice/domain/guided_rules.dart';
 import '../../practice/domain/practice_subcategory.dart';
@@ -17,8 +18,8 @@ enum _ChooseBy { category, subcategory, hand }
 /// Making a Guided group (slice L, build step L.2; decision G6).
 ///
 /// The learner chooses mistakes by category, by subcategory or by hand from
-/// a list; how many (5, 10 or 15, or all of them when there are more than
-/// 15, split evenly); and, when choosing by category, whether the group is
+/// a list; how many (5, 10 or 15, each the most the group holds, or all of
+/// them when there are more than 15, split evenly); and, when choosing by category, whether the group is
 /// of one kind or mixed. The group is stored and listed at the top of the
 /// screen.
 ///
@@ -27,18 +28,23 @@ enum _ChooseBy { category, subcategory, hand }
 /// the storing itself all come from step P.9 (`GuidedPractice` and
 /// `guided_rules.dart`).
 ///
-/// Until the games' start screen is built (step L.1), this screen is opened
-/// from one entry on the Learn page, and it lists the learner's groups
-/// itself so that a new group can be seen.
+/// It is opened from the "Make a group" entry on the games' start screen
+/// in Learn (step L.1). It also lists the learner's groups itself, so that
+/// a new group can be seen straight away. [onGroupsMade] is called each
+/// time groups are stored, so the daily reminder can be set again.
 class MakeGroupScreen extends StatefulWidget {
   const MakeGroupScreen({
     required this.database,
     required this.language,
+    this.onGroupsMade,
     super.key,
   });
 
   final PracticeDatabase database;
   final Language language;
+
+  /// Called after one or more groups are stored.
+  final VoidCallback? onGroupsMade;
 
   @override
   State<MakeGroupScreen> createState() => _MakeGroupScreenState();
@@ -143,6 +149,7 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
     if (_chooseBy == _ChooseBy.hand) return canMakeGroupsFrom(_picked.length);
     final available = _available;
     return available != null &&
+        available >= 1 &&
         _count != null &&
         groupCountsOnOffer(available).contains(_count);
   }
@@ -184,6 +191,7 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
           : 'Your ${made.length} groups are stored. They are in the list '
                 'above.';
       _resetChoice();
+      widget.onGroupsMade?.call();
     } on GuidedPracticeRefused catch (refused) {
       notice = refused.message;
     }
@@ -282,7 +290,7 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
             for (final stage in stages)
               _Choice(
                 key: ValueKey('make-group-stage-$stage'),
-                label: _stageLabel(stage),
+                label: practiceStageName(stage),
                 selected: stage == _stage,
                 onTap: () => setState(() {
                   _stage = stage;
@@ -438,7 +446,8 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
     ];
   }
 
-  /// The choice of 5, 10 or 15 and, above 15, the offer of the even split.
+  /// The choice of 5, 10 or 15 (each the most the group holds) and, above
+  /// 15, the offer of the even split.
   List<Widget> _howMany() {
     final available = _available;
     if (available == null) return const [];
@@ -446,11 +455,10 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
     return [
       const SizedBox(height: AppSpacing.lg),
       const _Heading('How many'),
-      if (onOffer.isEmpty)
-        _Body(
-          'A group needs at least ${guidedGroupSizes.first} mistakes. Only '
-          '$available ${available == 1 ? 'is' : 'are'} waiting here.',
-          key: const ValueKey('make-group-too-few'),
+      if (available == 0)
+        const _Body(
+          'There are no mistakes here yet, so no group can be made.',
+          key: ValueKey('make-group-none-here'),
         )
       else
         _Choices(
@@ -468,6 +476,19 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
         const SizedBox(height: AppSpacing.sm),
         _Body(_splitLine(_count!), key: const ValueKey('make-group-split')),
       ],
+      if (_count != null &&
+          _count! <= largestGuidedGroup &&
+          available >= 1 &&
+          available < _count!) ...[
+        const SizedBox(height: AppSpacing.sm),
+        _Body(
+          available == 1
+              ? '1 mistake is waiting, so this group will hold 1.'
+              : '$available mistakes are waiting, so this group will hold '
+                    '$available.',
+          key: const ValueKey('make-group-holds'),
+        ),
+      ],
     ];
   }
 
@@ -476,14 +497,15 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
     final String line;
     if (picked > largestGuidedGroup) {
       line = _splitLine(picked);
-    } else if (isGuidedGroupSize(picked)) {
+    } else if (canMakeGroupsFrom(picked)) {
       line =
           '$picked chosen. This makes one group, kept exactly as you '
           'picked it.';
     } else {
       line =
-          '$picked chosen. Choose ${guidedGroupSizes.join(', ')}, or more '
-          'than $largestGuidedGroup to make several groups.';
+          'None chosen yet. Tap any number of mistakes, from 1 to '
+          '$largestGuidedGroup, to make one group; more than '
+          '$largestGuidedGroup make several groups.';
     }
     return [
       const _Heading('Mistakes'),
@@ -515,20 +537,6 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
   }
 }
 
-/// The name of a stage as the games show it.
-String _stageLabel(int stage) =>
-    stage >= finalRoundRank ? 'Final round' : 'Stage $stage';
-
-/// What a group is made of, in a few words.
-String _kindLabel(PracticeGroup group) => switch (group.kind) {
-  PracticeGroupKind.handPicked => 'Picked by hand',
-  PracticeGroupKind.mixed => 'Mixed',
-  PracticeGroupKind.oneKind =>
-    group.subcategory == null
-        ? group.category
-        : '${group.category}: ${group.subcategory!.label}',
-};
-
 class _GroupRow extends StatelessWidget {
   const _GroupRow({required this.summary});
 
@@ -550,8 +558,8 @@ class _GroupRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${_stageLabel(group.stage)} · ${summary.size} mistakes · '
-            '${_kindLabel(group)}',
+            '${practiceStageName(group.stage)} · ${summary.size} mistakes · '
+            '${practiceGroupKindName(group)}',
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 15,

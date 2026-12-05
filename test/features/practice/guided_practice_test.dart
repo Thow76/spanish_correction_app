@@ -313,7 +313,8 @@ void main() {
       expect(await practice.openGroups(), hasLength(2));
     });
 
-    test('a size that is not 5, 10 or 15 is refused', () async {
+    test('a chosen size that is not 5, 10 or 15 (or All N above 15) is '
+        'refused', () async {
       await addMistakes('prep', 15);
       for (final count in [0, 4, 7, 12]) {
         expect(
@@ -329,13 +330,77 @@ void main() {
       expect(await database.select(database.practiceGroups).get(), isEmpty);
     });
 
-    test('a group is not made when too few mistakes are waiting', () async {
-      await addMistakes('prep', 4);
+    // G6, changed 5 December 2026: 5, 10 and 15 are the most a group
+    // holds. The group holds the chosen size or the number waiting,
+    // whichever is smaller.
+    for (final (waiting, chosen, held) in [
+      (3, 5, 3),
+      (7, 10, 7),
+      (12, 15, 12),
+      (12, 5, 5),
+      (1, 5, 1),
+    ]) {
+      test(
+        '$waiting waiting with $chosen chosen make a group of $held',
+        () async {
+          await addMistakes('prep', waiting);
+          final groups = await practice.makeSuggestedGroups(
+            language: 'spanish',
+            stage: 1,
+            count: chosen,
+            subcategory: PracticeSubcategory.prepositions,
+          );
+          expect(groups, hasLength(1));
+          expect(await memberIds(groups.single.id), hasLength(held));
+          final left = await practice.waitingMistakes(
+            language: 'spanish',
+            stage: 1,
+          );
+          expect(left, hasLength(waiting - held));
+        },
+      );
+    }
+
+    test(
+      'a mixed group with fewer waiting than chosen holds them all',
+      () async {
+        await addMistakes('prep', 2);
+        await addMistakes(
+          'acc',
+          2,
+          category: PracticeCategory.spelling,
+          subcategory: PracticeSubcategory.writtenAccents,
+        );
+        final groups = await practice.makeSuggestedGroups(
+          language: 'spanish',
+          stage: 1,
+          count: 10,
+          oneKind: false,
+        );
+        expect(await memberIds(groups.single.id), hasLength(4));
+      },
+    );
+
+    test('with no mistakes waiting, nothing is stored', () async {
       await expectLater(
         practice.makeSuggestedGroups(
           language: 'spanish',
           stage: 1,
           count: 5,
+          subcategory: PracticeSubcategory.prepositions,
+        ),
+        refused,
+      );
+      expect(await database.select(database.practiceGroups).get(), isEmpty);
+    });
+
+    test('All N above 15 still needs that many waiting', () async {
+      await addMistakes('prep', 16);
+      await expectLater(
+        practice.makeSuggestedGroups(
+          language: 'spanish',
+          stage: 1,
+          count: 17,
           subcategory: PracticeSubcategory.prepositions,
         ),
         refused,
@@ -397,10 +462,22 @@ void main() {
       );
     });
 
-    test('a pick that is not 5, 10 or 15 is refused', () async {
-      final ids = await addMistakes('prep', 7);
+    test('any pick from 1 to 15 makes one group', () async {
+      final ids = await addMistakes('prep', 15);
+      for (final count in [1, 7]) {
+        final picked = count == 1 ? [ids.first] : ids.sublist(1, 8);
+        final groups = await practice.makeHandPickedGroups(
+          language: 'spanish',
+          itemIds: picked,
+        );
+        expect(groups, hasLength(1));
+        expect(await memberIds(groups.single.id), picked);
+      }
+    });
+
+    test('an empty pick is refused', () async {
       expect(
-        () => practice.makeHandPickedGroups(language: 'spanish', itemIds: ids),
+        () => practice.makeHandPickedGroups(language: 'spanish', itemIds: []),
         refused,
       );
     });
