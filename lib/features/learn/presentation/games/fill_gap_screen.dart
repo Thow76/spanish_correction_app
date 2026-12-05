@@ -14,6 +14,11 @@ import 'game_frame.dart';
 /// question with options, picks one), then Check. The gap fills with the
 /// right words only after checking. Checked with step P.1's answer
 /// checking.
+///
+/// When the learner types (Fill the gap typed), the gap is one slot per
+/// word of the answer, each as wide as that word, so he can see how many
+/// words go in and roughly how long each is (Andrew, 5 Dec 2026). What he
+/// types fills the slots word by word.
 class FillGapScreen extends GameScreen {
   const FillGapScreen({
     required super.question,
@@ -111,29 +116,18 @@ class _FillGapState extends State<FillGapScreen> {
                 TextSpan(text: parts.before),
                 // The gap is a slot with its own width, fill and underline
                 // (the web games' gap slot), so it shows when it is empty.
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
+                // Typed: one slot per word of the answer.
+                if (_optionMode)
+                  _slot(
                     key: const ValueKey('game-gap-slot'),
-                    constraints: const BoxConstraints(minWidth: 56),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: gapColour.withValues(alpha: 0.12),
-                      border: Border(
-                        bottom: BorderSide(color: gapColour, width: 2),
-                      ),
-                    ),
-                    child: Text(
-                      fill ?? '\u00A0',
-                      textAlign: TextAlign.center,
-                      style: promptTextStyle.copyWith(
-                        color: gapColour,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    text: fill,
+                    colour: gapColour,
+                  )
+                else
+                  ..._wordSlots(
+                    q.answers.isEmpty ? '' : q.answers.first,
+                    gapColour,
                   ),
-                ),
                 TextSpan(text: parts.after),
               ],
             ),
@@ -169,5 +163,71 @@ class _FillGapState extends State<FillGapScreen> {
           GameResult(correct: _correct, answer: correctAnswerText(q)),
       ],
     );
+  }
+
+  /// One gap slot. [minWidth] is the width of the word it stands for, when
+  /// there is one.
+  WidgetSpan _slot({
+    required Key key,
+    required String? text,
+    required Color colour,
+    double minWidth = 56,
+  }) => WidgetSpan(
+    alignment: PlaceholderAlignment.baseline,
+    baseline: TextBaseline.alphabetic,
+    child: Container(
+      key: key,
+      constraints: BoxConstraints(minWidth: minWidth),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: 0.12),
+        border: Border(bottom: BorderSide(color: colour, width: 2)),
+      ),
+      child: Text(
+        text ?? '\u00A0',
+        textAlign: TextAlign.center,
+        style: promptTextStyle.copyWith(
+          color: colour,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+
+  /// Fill the gap typed: one slot per word of [answer], each as wide as
+  /// that word, with spaces between. Before Check each slot shows the
+  /// matching word typed so far (anything past the last slot goes in the
+  /// last one); after Check, the right words.
+  List<InlineSpan> _wordSlots(String answer, Color colour) {
+    final words = answer.trim().split(RegExp(r'\s+'))
+      ..removeWhere((w) => w.isEmpty);
+    if (words.isEmpty) words.add('');
+    final typed = _controller.text.trim().split(RegExp(r'\s+'))
+      ..removeWhere((w) => w.isEmpty);
+    final style = promptTextStyle.copyWith(fontWeight: FontWeight.w600);
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < words.length; i++) {
+      String? text;
+      if (_checked) {
+        text = words[i];
+      } else if (i < typed.length) {
+        text = i == words.length - 1 ? typed.sublist(i).join(' ') : typed[i];
+      }
+      final painter = TextPainter(
+        text: TextSpan(text: words[i], style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      if (i > 0) spans.add(const TextSpan(text: ' '));
+      spans.add(
+        _slot(
+          key: ValueKey(i == 0 ? 'game-gap-slot' : 'game-gap-slot-$i'),
+          text: text,
+          colour: colour,
+          minWidth: painter.width + 8,
+        ),
+      );
+      painter.dispose();
+    }
+    return spans;
   }
 }

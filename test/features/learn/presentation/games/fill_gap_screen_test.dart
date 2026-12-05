@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spanish_correction_app/features/learn/presentation/games/fill_gap_screen.dart';
 import 'package:spanish_correction_app/features/practice/domain/question.dart';
+import 'package:spanish_correction_app/features/practice/domain/question_parser.dart';
 
 import 'games_test_support.dart';
 
@@ -107,5 +108,42 @@ void main() {
     );
     await tapButton(tester);
     expect(shownRightAnswer(tester), 'Mi médico me recomienda que duerma más.');
+  });
+
+  testWidgets('typed: one slot per word of the answer, each as wide as '
+      'its word; typing fills them word by word', (tester) async {
+    final phrase = questionFromJson(
+      {
+        ...question.toJson(),
+        'prompt': 'Al final, ___ en la fiesta.',
+        'answers': ['nos lo pasamos genial'],
+      }..remove('options'),
+    );
+    await pumpGame(
+      tester,
+      FillGapScreen(question: phrase, current: 1, total: 1, onNext: () {}),
+    );
+    final slots = [
+      find.byKey(const ValueKey('game-gap-slot')),
+      for (var i = 1; i < 4; i++) find.byKey(ValueKey('game-gap-slot-$i')),
+    ];
+    for (final slot in slots) {
+      expect(slot, findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('game-gap-slot-4')), findsNothing);
+    final widths = [for (final slot in slots) tester.getSize(slot).width];
+    // "lo" is shorter than "pasamos".
+    expect(widths[1], lessThan(widths[2]));
+    expect(allText(tester), isNot(contains('genial')));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('game-answer-field')),
+      'nos la',
+    );
+    await tester.pump();
+    expect(
+      find.descendant(of: slots[1], matching: find.text('la')),
+      findsOneWidget,
+    );
   });
 }
