@@ -48,3 +48,45 @@ List<Question> orderForPreview(List<Question> questions, {Question? match}) {
     });
   return [...ordered, ?match];
 }
+
+/// The stage the group is playing, as a ladder stage: the stage the
+/// preview starts on.
+Future<LadderStage> groupStageForPreview(
+  PracticeDatabase database,
+  String groupId,
+) async {
+  final group = await (database.select(
+    database.practiceGroups,
+  )..where((t) => t.id.equals(groupId))).getSingle();
+  return LadderStage.values.firstWhere(
+    (s) => stageRank(s) == group.stage,
+    orElse: () => LadderStage.one,
+  );
+}
+
+/// The stages [questions] have questions for, in ladder order.
+List<LadderStage> stagesInPreview(List<Question> questions) {
+  final stages = {for (final q in questions) q.stage}.toList()
+    ..sort((a, b) => stageRank(a).compareTo(stageRank(b)));
+  return stages;
+}
+
+/// Only the questions of [stage], in the order given, so one stage can be
+/// tried on its own. Sentence ordering and Matching share the last stage.
+List<Question> questionsAtStage(List<Question> questions, LadderStage stage) =>
+    [
+      for (final q in questions)
+        if (q.stage == stage) q,
+    ];
+
+/// The stage as the preview names it: "Stage 1 · Choose a correction",
+/// "Ordering and matching · Sentence ordering, Matching".
+String previewStageLabel(LadderStage stage, List<Question> questions) {
+  final games = {
+    for (final q in questionsAtStage(questions, stage)) q.game.label,
+  }.join(', ');
+  final name = stage == LadderStage.consolidation
+      ? 'Ordering and matching'
+      : stage.label;
+  return games.isEmpty ? name : '$name · $games';
+}
