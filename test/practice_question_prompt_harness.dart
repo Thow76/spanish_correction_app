@@ -13,10 +13,11 @@
 // - whether the Spot the error sentence is already correct or has the
 //   mistake (at random, about one in three correct; to review later).
 //
-// What the AI writes, with the original games' rules: the wrong options for
-// Choose a correction, the focus line and the hint, the new sentences for
-// Fill the gap (with options and typed) and Spot the error, a Matching
-// pair where the point has one, and the rule and meaning lines.
+// What the AI writes: the wrong options for Choose a correction and Fill
+// the gap, the focus line and the hint, the base verb for the typed gap, a
+// Matching pair where the point has one, and the rule and meaning lines.
+// Every stage is on his own sentence (Andrew, 5 Dec 2026): no new sentence
+// is written.
 //
 // Every question is checked with P.1's parser and the checks the brief
 // lists, and the report shows each mistake, every question written for it,
@@ -533,12 +534,10 @@ Random questionsRandom(Map<String, String> env) {
 /// A reply that keeps every rule, for the made-up preposition mistake.
 const String goodPrepositionReply = '''
 {
-  "choose_wrong_options": ["a", "por"],
+  "wrong_options": ["a", "por", "con"],
   "focus": "Which word follows pensando here?",
   "hint": "Think of the word you use for thinking about something.",
-  "fill_gap_options": {"sentence": "Siempre pienso ___ mis vacaciones.", "answer": "en", "wrong_options": ["de", "a"]},
-  "fill_gap_typed": {"sentence": "Ella está pensando ___ mudarse a Madrid.", "answer": "en"},
-  "spot_error": {"sentence": "Mi hermano piensa de viajar a Perú.", "corrected": "Mi hermano piensa en viajar a Perú."},
+  "base_verb": "",
   "match_pair": {"has_pair": true, "left": "pensar", "right": "en"},
   "rule": "pensar en + infinitive",
   "meaning": "to be thinking of doing something"
@@ -620,7 +619,8 @@ void main() {
   group('the prompt', () {
     test('keeps the original rules', () {
       const p = questionPromptInstructions;
-      expect(p, contains('Never rewrite'));
+      expect(p, contains('Never write a new sentence'));
+      expect(p, contains('never rewrite'));
       expect(p, contains('never the learner\'s own unchanged wording'));
       expect(p, contains('never a synonym'));
       expect(p, contains('whole replacement phrases'));
@@ -633,8 +633,7 @@ void main() {
           'subjunctive',
         ),
       );
-      expect(p, contains('Espero que ___ (tener) un buen viaje.'));
-      expect(p, contains('the same sentence, character for character'));
+      expect(p, contains('base_verb'));
       expect(p, contains('"pensar" and "en"'));
     });
 
@@ -663,7 +662,7 @@ void main() {
       expect(request['bold_words_as_written'], 'tienes');
       expect(request['bold_words_corrected'], 'tengas');
       expect(request['whole_message'], m.message);
-      expect(request['spot_error_sentence_must_be'], 'already correct');
+      expect(request.containsKey('spot_error_sentence_must_be'), isFalse);
       expect(request['subcategory'], 'Subjunctive');
     });
 
@@ -716,24 +715,28 @@ void main() {
       final questions = [for (final q in result.questions) questionFromJson(q)];
       expect(questions.map((q) => q.stage.number), [1, 2, 3, 4, 5]);
       final choose = questions.first;
-      expect(choose.options, hasLength(3));
+      expect(choose.options, hasLength(4));
       expect(choose.options, contains('en'));
       expect(choose.focus, isNotNull);
       expect(choose.rule, 'pensar en + infinitive');
-      expect(questions[1].prompt, startsWith(newExampleLabel));
+      // Every stage is his own sentence.
+      expect(questions[1].prompt, 'Estoy pensando ___ cambiar de trabajo.');
+      expect(questions[3].prompt, 'Estoy pensando ___ cambiar de trabajo.');
+      expect(questions[4].prompt, 'Estoy pensando de cambiar de trabajo.');
+      expect(questions[4].answers, ['Estoy pensando en cambiar de trabajo.']);
       expect(questions[2].answers, ['Estoy pensando en cambiar de trabajo.']);
     });
 
     test('his own wording as an option is caught', () {
-      final r = resultWith(edited('choose_wrong_options', ['de', 'a']));
+      final r = resultWith(edited('wrong_options', ['de', 'a', 'por']));
       expect(r.problems, contains(contains('offers his own wording "de"')));
     });
 
     test('the right answer offered twice is taken out by the code', () {
-      final r = resultWith(edited('choose_wrong_options', ['en', 'a', 'por']));
+      final r = resultWith(edited('wrong_options', ['en', 'a', 'por', 'con']));
       expect(r.problems.join('\n'), contains('right answer twice'));
       final choose = questionFromJson(r.questions.first);
-      expect(choose.options!.toSet(), {'en', 'a', 'por'});
+      expect(choose.options!.toSet(), {'en', 'a', 'por', 'con'});
     });
 
     test('a hint that gives the answer, or is too long, is caught', () {
@@ -753,32 +756,20 @@ void main() {
       expect(grammarWordsIn('Think about the subjunctive'), isEmpty);
     });
 
-    test('a new sentence that is his own sentence is caught', () {
-      final r = resultWith(
-        edited('fill_gap_typed', {
-          'sentence': 'Estoy pensando ___ cambiar de trabajo.',
-          'answer': 'en',
-        }),
-      );
-      expect(r.problems, contains(contains('Fill the gap typed is his own')));
-    });
-
-    test('a Spot the error sentence of the wrong kind is caught', () {
+    test('Spot the error already correct shows his corrected sentence', () {
       final correctPart = codePartFor(mistake, random: _FixedRandom(0)).part!;
       expect(correctPart.spotErrorAlreadyCorrect, isTrue);
       final r = resultWith(goodPrepositionReply, codePart: correctPart);
-      expect(r.problems, contains(contains('was to be already correct')));
+      expect(r.problems, isEmpty);
+      expect(
+        r.questions.last['prompt'],
+        'Estoy pensando en cambiar de trabajo.',
+      );
     });
 
-    test('a gap missing or doubled is caught', () {
-      final r = resultWith(
-        edited('fill_gap_options', {
-          'sentence': 'Pienso ___ ti y ___ ella.',
-          'answer': 'en',
-          'wrong_options': ['de', 'a'],
-        }),
-      );
-      expect(r.problems, contains(contains('has 2 gaps')));
+    test('too few options are caught', () {
+      final r = resultWith(edited('wrong_options', ['a']));
+      expect(r.problems, contains(contains('has 2 options, not 3 or 4')));
     });
 
     test('a reply of the wrong shape is reported, not hidden', () {

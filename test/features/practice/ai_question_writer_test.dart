@@ -17,22 +17,11 @@ import 'games_preview_test_support.dart';
 
 /// A reply that keeps every rule for any mistake, built from the request.
 String goodReply(String request, {String? focus, String? hint}) {
-  final r = jsonDecode(request) as Map<String, dynamic>;
-  final correct = r['spot_error_sentence_must_be'] == 'already correct';
   return jsonEncode({
-    'choose_wrong_options': ['xxuno', 'xxdos'],
+    'wrong_options': ['xxuno', 'xxdos', 'xxtres'],
     'focus': focus ?? 'Look at this part',
     'hint': hint ?? 'Think about what fits here.',
-    'fill_gap_options': {
-      'sentence': 'Nunca ___ nada nuevo.',
-      'answer': 'zzuno',
-      'wrong_options': ['zzdos', 'zztres'],
-    },
-    'fill_gap_typed': {'sentence': 'Otra frase ___ aquí.', 'answer': 'qquno'},
-    'spot_error': {
-      'sentence': correct ? 'Una frase nueva.' : 'Una frase nuevo.',
-      'corrected': 'Una frase nueva.',
-    },
+    'base_verb': '',
     'match_pair': {'has_pair': false, 'left': '', 'right': ''},
     'rule': 'the rule',
     'meaning': 'what it means',
@@ -93,10 +82,22 @@ void main() {
       expect(choose.game, GameType.chooseCorrection);
       expect(choose.prompt, 'Pienso **de** ti.');
       expect(choose.prompt, isNot(contains('___')));
-      expect(choose.options!.toSet(), {'en', 'xxuno', 'xxdos'});
+      expect(choose.options!.toSet(), {'en', 'xxuno', 'xxdos', 'xxtres'});
       expect(choose.answers, ['en']);
       expect(choose.focus, 'Look at this part');
       expect(choose.rule, 'the rule');
+
+      // Every stage is on his own sentence: the same mistake all the way.
+      final fill = questions[1];
+      expect(fill.prompt, 'Pienso ___ ti.');
+      expect(fill.answers, ['en']);
+      expect(fill.options!.toSet(), {'en', 'xxuno', 'xxdos', 'xxtres'});
+      expect(questions[2].prompt, 'Pienso **de** ti.');
+      expect(questions[3].prompt, 'Pienso ___ ti.');
+      expect(questions[3].options, isNull);
+      expect(questions[3].answers, ['en']);
+      expect(questions[4].prompt, anyOf('Pienso de ti.', 'Pienso en ti.'));
+      expect(questions[4].answers, ['Pienso en ti.']);
       expect(written.every((q) => q[writtenByKey] == writtenByAi), isTrue);
       expect(ai.timeouts.single, questionWriterTimeout);
 
@@ -136,7 +137,7 @@ void main() {
       await addPreviewGroup(database);
       String slips(String request) {
         final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
-        json['choose_wrong_options'] = ['en', 'A', 'xxuno', 'xxdos', 'xxuno'];
+        json['wrong_options'] = ['en', 'A', 'xxuno', 'xxdos', 'xxuno'];
         return jsonEncode(json);
       }
 
@@ -149,44 +150,60 @@ void main() {
       expect(choose.options!.toSet(), {'a', 'xxuno', 'xxdos'});
     });
 
-    test('a new sentence that fails a check is asked for again, and kept '
-        'if it still fails, so no mistake goes without its question', () async {
+    test('too few usable options are asked for again, and the question '
+        'is kept if it still fails', () async {
       await addPreviewGroup(database);
-      String ownSentence(String request) {
+      String oneOption(String request) {
         final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
-        json['fill_gap_typed'] = {
-          'sentence': 'Voy ___ la playa.',
-          'answer': 'a',
-        };
+        json['wrong_options'] = ['xxuno'];
         return jsonEncode(json);
       }
 
-      final ai = FakeAi([ownSentence]);
+      final ai = FakeAi([oneOption]);
       final written = (await writerFor(ai).write(await item('P1')))!;
       expect(ai.requests, hasLength(maxAttempts));
       expect(written, hasLength(5));
 
-      final second = FakeAi([ownSentence, goodReply]);
+      final second = FakeAi([oneOption, goodReply]);
       await writerFor(second).write(await item('P1'));
       expect(second.requests, hasLength(2));
     });
 
-    test('a question that cannot be played is left out; the rest are '
-        'kept', () async {
+    test('a verb form gets its base verb in brackets in the typed gap, '
+        'and never the answer itself', () async {
       await addPreviewGroup(database);
-      String noGap(String request) {
-        final json = jsonDecode(goodReply(request)) as Map<String, dynamic>;
-        json['fill_gap_typed'] = {'sentence': 'Sin hueco.', 'answer': 'a'};
-        return jsonEncode(json);
-      }
-
-      final written = (await writerFor(
-        FakeAi([noGap]),
-      ).write(await item('P1')))!;
-      expect(
-        [for (final q in written) q['id']],
-        ['P1-s1', 'P1-s2', 'P1-s3', 'P1-s5'],
+      String withVerb(String verb) => jsonEncode(
+        (jsonDecode(goodReply('')) as Map<String, dynamic>)
+          ..['base_verb'] = verb,
       );
+      // P3: "Soy cansado hoy." corrected to "Estoy cansado hoy."
+      final written = (await writerFor(
+        FakeAi([(_) => withVerb('estar')]),
+      ).write(await item('P3')))!;
+      expect(written[3]['prompt'], '___ (estar) cansado hoy.');
+      expect(written[1]['prompt'], '___ cansado hoy.');
+
+      final same = (await writerFor(
+        FakeAi([(_) => withVerb('Estoy')]),
+      ).write(await item('P3')))!;
+      expect(same[3]['prompt'], '___ cansado hoy.');
+    });
+
+    test('Spot the error is his own sentence: as he wrote it, or about '
+        'one time in three already corrected', () async {
+      await addPreviewGroup(database);
+      final shown = <String>{};
+      final writer = AiQuestionWriter(
+        call: FakeAi([goodReply]).call,
+        model: 'gpt-5.5',
+        random: Random(5),
+      );
+      for (var i = 0; i < 30; i++) {
+        final written = (await writer.write(await item('P1')))!;
+        shown.add(written.last['prompt']! as String);
+        expect(written.last['answers'], ['Voy a la playa.']);
+      }
+      expect(shown, {'Voy en la playa.', 'Voy a la playa.'});
     });
 
     test('a word that was only removed still gets a stage 1 question: '
@@ -231,7 +248,7 @@ void main() {
       final stageOne = questionsAtStage(all, LadderStage.one);
       expect(stageOne, hasLength(5));
       expect(
-        stageOne.every((q) => q.hasMarks && q.options!.length == 3),
+        stageOne.every((q) => q.hasMarks && q.options!.length == 4),
         isTrue,
       );
       expect(all.any((q) => q.game == GameType.order), isTrue);

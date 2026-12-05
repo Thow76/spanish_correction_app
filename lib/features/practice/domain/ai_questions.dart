@@ -1,13 +1,14 @@
 /// The prompt that writes the games' questions, and everything around it
 /// that is not the call itself (build steps L.8a and L.8b; decision G14).
 ///
-/// What the code decides, never the AI (P.7's rules, kept): how much of
-/// the sentence is shown, which words are marked, and whether the Spot the
-/// error sentence is already correct (at random, about one in three). The
-/// AI writes the rest, with the original games' rules: the wrong options
-/// for Choose a correction, the focus line and the hint, the new sentences
-/// for Fill the gap and Spot the error, a Matching pair and the rule and
-/// meaning lines. Every question is checked before it is kept.
+/// Every stage is on the learner's own sentence (Andrew, 5 Dec 2026):
+/// the same mistake goes through every stage and no new sentence is
+/// written. The code decides how much of the sentence is shown, which
+/// words are marked, where the gap goes, and whether the Spot the error
+/// sentence is shown already corrected (at random, about one in three).
+/// The AI writes the wrong options, the focus line and the hint, the base
+/// verb for the typed gap, a Matching pair and the rule and meaning lines.
+/// Every question is checked before it is kept.
 ///
 /// First built in the test program `test/practice_question_prompt_harness.dart`
 /// (L.8a), which still uses it to show samples.
@@ -146,6 +147,7 @@ class CodePart {
     required this.writtenWindow,
     required this.repairPrompt,
     required this.choosePrompt,
+    required this.gapPrompt,
     required this.boldWritten,
     required this.boldCorrected,
     required this.missingWord,
@@ -166,6 +168,10 @@ class CodePart {
   /// stretch from the first change to the last. Empty when [chooseProblem]
   /// says why there is none.
   final String choosePrompt;
+
+  /// Fill the gap's prompt: the corrected window with one gap where the
+  /// corrected words go. Empty when [chooseProblem] says why there is none.
+  final String gapPrompt;
 
   /// The marked stretch as written, and the words that replace it.
   final String boldWritten;
@@ -257,6 +263,7 @@ class CodePart {
       writtenWindow: repair.promptText,
       repairPrompt: repair.prompt,
       choosePrompt: choosePrompt,
+      gapPrompt: chooseProblem == null ? '$prefix$gapMark$suffix' : '',
       boldWritten: middle,
       boldCorrected: answer,
       missingWord: repair.missingWord,
@@ -324,29 +331,25 @@ _widerStretch(String written, String corrected) {
 /// The instructions for the one call per mistake. L.8b moves them into
 /// the app once Andrew is content with the samples.
 const String questionPromptInstructions = '''
-You write practice questions for a learner of Spanish, from one mistake they made. The program has already decided how much of their sentence is shown and which words are marked in bold. Never rewrite, shorten or extend their sentence, and never change which words are bold.
+You help write practice questions for a learner of Spanish, from one mistake they made. Every question is on the learner's own sentence; the program builds the questions and has already decided how much of the sentence is shown and which words are marked in bold. Never write a new sentence, and never rewrite the learner's sentence.
 
 You are given: the sentence as written and as corrected, the part of it that is shown (the window), the bold words as written and the words that replace them, whether a word was left out, the category and subcategory, the explanation, and the whole message the sentence came from when there is one. Read the message to understand what the learner meant.
 
-Write these, in Spanish except where English is asked for:
+Write these:
 
-1. choose_wrong_options (Choose a correction): three wrong replacements for the bold words. With the right replacement there will be four options and exactly one right. A wrong option must be really wrong in this sentence: never the learner's own unchanged wording, never a synonym or another acceptable wording, never a second right answer. Each option replaces the whole bold stretch, so when a word was left out, write whole replacement phrases for the bold words, not single words. Keep the options the same shape and length as the right one.
+1. wrong_options: three wrong replacements for the bold words, in Spanish. With the right replacement there will be four options and exactly one right. A wrong option must be really wrong in this sentence: never the learner's own unchanged wording, never a synonym or another acceptable wording, never a second right answer. Each option replaces the whole bold stretch, so when a word was left out, write whole replacement phrases for the bold words, not single words. Keep the options the same shape and length as the right one.
 
 2. focus: a focus line of 6 words at most, in English, naming what to look at without giving the answer.
 
 3. hint: a hint of 12 words at most, in plain spoken English, nudging towards the rule. The focus and the hint must never contain the answer, the corrected words or any option. Use no grammar words except masculine, feminine, singular, plural, past, present and subjunctive.
 
-4. fill_gap_options (Fill the gap with options): a new short sentence on the same pattern, not the learner's sentence, with exactly one gap written ___ . Give the right answer and three wrong options; exactly one option is right. The rest of the sentence must make only one option fit.
+4. base_verb: when the corrected bold words are one verb form that differs from the learner's (for example "tengas"), the base verb ("tener"). Otherwise an empty string.
 
-5. fill_gap_typed (Fill the gap typed): another new sentence on the same pattern with exactly one gap written ___ . When the answer is a verb form, put the base verb in brackets straight after the gap, for example: Espero que ___ (tener) un buen viaje. Otherwise put nothing in brackets. Give the answer.
+5. match_pair (Matching): one short pattern pair if the point has one, such as a verb and its preposition ("pensar" and "en") or a short phrase and its meaning in English. Each side at most four words. If the point has no such pair, set has_pair to false and leave both sides empty.
 
-6. spot_error (Spot the error): a new sentence on the same pattern, with nothing marked. The request says whether it must contain the same kind of mistake or be already correct. Give the sentence and its corrected version; when it is already correct, the corrected version is the same sentence, character for character.
+6. rule: the pattern, briefly, for the result screen, for example "pensar en + infinitive". meaning: what it means, in English, for example "to be thinking of doing something".
 
-7. match_pair (Matching): one short pattern pair if the point has one, such as a verb and its preposition ("pensar" and "en") or a short phrase and its meaning in English. Each side at most four words. If the point has no such pair, set has_pair to false and leave both sides empty.
-
-8. rule: the pattern, briefly, for the result screen, for example "pensar en + infinitive". meaning: what it means, in English, for example "to be thinking of doing something".
-
-Use the same kind of Spanish as the learner's sentence. Answer with the JSON object only.''';
+Answer with the JSON object only.''';
 
 /// The response shape the call asks for (structured output, strict).
 const Map<String, Object?> questionResponseFormat = {
@@ -358,54 +361,22 @@ const Map<String, Object?> questionResponseFormat = {
       'type': 'object',
       'additionalProperties': false,
       'required': [
-        'choose_wrong_options',
+        'wrong_options',
         'focus',
         'hint',
-        'fill_gap_options',
-        'fill_gap_typed',
-        'spot_error',
+        'base_verb',
         'match_pair',
         'rule',
         'meaning',
       ],
       'properties': {
-        'choose_wrong_options': {
+        'wrong_options': {
           'type': 'array',
           'items': {'type': 'string'},
         },
         'focus': {'type': 'string'},
         'hint': {'type': 'string'},
-        'fill_gap_options': {
-          'type': 'object',
-          'additionalProperties': false,
-          'required': ['sentence', 'answer', 'wrong_options'],
-          'properties': {
-            'sentence': {'type': 'string'},
-            'answer': {'type': 'string'},
-            'wrong_options': {
-              'type': 'array',
-              'items': {'type': 'string'},
-            },
-          },
-        },
-        'fill_gap_typed': {
-          'type': 'object',
-          'additionalProperties': false,
-          'required': ['sentence', 'answer'],
-          'properties': {
-            'sentence': {'type': 'string'},
-            'answer': {'type': 'string'},
-          },
-        },
-        'spot_error': {
-          'type': 'object',
-          'additionalProperties': false,
-          'required': ['sentence', 'corrected'],
-          'properties': {
-            'sentence': {'type': 'string'},
-            'corrected': {'type': 'string'},
-          },
-        },
+        'base_verb': {'type': 'string'},
         'match_pair': {
           'type': 'object',
           'additionalProperties': false,
@@ -437,9 +408,6 @@ String questionRequest(PromptMistake mistake, CodePart part) =>
       'subcategory': mistake.subcategory,
       'explanation': mistake.explanation,
       'whole_message': mistake.message,
-      'spot_error_sentence_must_be': part.spotErrorAlreadyCorrect
-          ? 'already correct'
-          : 'with the same kind of mistake',
     });
 
 // ---------------------------------------------------------------------------
@@ -449,16 +417,10 @@ String questionRequest(PromptMistake mistake, CodePart part) =>
 /// What the AI wrote for one mistake.
 class AiPart {
   const AiPart({
-    required this.chooseWrongOptions,
+    required this.wrongOptions,
     required this.focus,
     required this.hint,
-    required this.fillGapSentence,
-    required this.fillGapAnswer,
-    required this.fillGapWrongOptions,
-    required this.typedSentence,
-    required this.typedAnswer,
-    required this.spotSentence,
-    required this.spotCorrected,
+    required this.baseVerb,
     required this.hasPair,
     required this.pairLeft,
     required this.pairRight,
@@ -466,16 +428,14 @@ class AiPart {
     required this.meaning,
   });
 
-  final List<String> chooseWrongOptions;
+  /// Wrong replacements for the bold words, used by Choose a correction
+  /// and by Fill the gap with options.
+  final List<String> wrongOptions;
   final String focus;
   final String hint;
-  final String fillGapSentence;
-  final String fillGapAnswer;
-  final List<String> fillGapWrongOptions;
-  final String typedSentence;
-  final String typedAnswer;
-  final String spotSentence;
-  final String spotCorrected;
+
+  /// The base verb shown in brackets in Fill the gap typed, or empty.
+  final String baseVerb;
   final bool hasPair;
   final String pairLeft;
   final String pairRight;
@@ -488,45 +448,28 @@ class AiPart {
 AiPart parseAiPart(String text) {
   final decoded = jsonDecode(text);
   if (decoded is! Map) throw const FormatException('not a JSON object');
-  Map<dynamic, dynamic> obj(String key) {
-    final v = decoded[key];
-    if (v is! Map) throw FormatException('"$key" is not an object');
-    return v;
-  }
-
   String str(Map<dynamic, dynamic> m, String key) {
     final v = m[key];
     if (v is! String) throw FormatException('"$key" is not text');
     return v.trim();
   }
 
-  List<String> list(Map<dynamic, dynamic> m, String key) {
-    final v = m[key];
-    if (v is! List || v.any((e) => e is! String)) {
-      throw FormatException('"$key" is not a list of text');
-    }
-    return [for (final e in v) (e as String).trim()];
+  final options = decoded['wrong_options'];
+  if (options is! List || options.any((e) => e is! String)) {
+    throw const FormatException('"wrong_options" is not a list of text');
   }
-
-  final fill = obj('fill_gap_options');
-  final typed = obj('fill_gap_typed');
-  final spot = obj('spot_error');
-  final pair = obj('match_pair');
+  final pair = decoded['match_pair'];
+  if (pair is! Map)
+    throw const FormatException('"match_pair" is not an object');
   final hasPair = pair['has_pair'];
   if (hasPair is! bool) {
     throw const FormatException('"has_pair" is not true or false');
   }
   return AiPart(
-    chooseWrongOptions: list(decoded, 'choose_wrong_options'),
+    wrongOptions: [for (final e in options) (e as String).trim()],
     focus: str(decoded, 'focus'),
     hint: str(decoded, 'hint'),
-    fillGapSentence: str(fill, 'sentence'),
-    fillGapAnswer: str(fill, 'answer'),
-    fillGapWrongOptions: list(fill, 'wrong_options'),
-    typedSentence: str(typed, 'sentence'),
-    typedAnswer: str(typed, 'answer'),
-    spotSentence: str(spot, 'sentence'),
-    spotCorrected: str(spot, 'corrected'),
+    baseVerb: str(decoded, 'base_verb'),
     hasPair: hasPair,
     pairLeft: str(pair, 'left'),
     pairRight: str(pair, 'right'),
@@ -541,6 +484,15 @@ AiPart parseAiPart(String text) {
 
 /// The questions for one mistake, in P.1's JSON format, ladder order. Each
 /// entry is the JSON object as the app would store it.
+///
+/// Every stage is on the learner's own sentence (Andrew, 5 Dec 2026): the
+/// same mistake goes through every stage, and no new sentence is written.
+/// Stage 1 is his sentence with the error in bold and options; stage 2 the
+/// corrected sentence with a gap where the error was, and the same
+/// options; stage 3 Repair; stage 4 the same gap, typed, with the base
+/// verb in brackets when the answer is a verb form; stage 5 his sentence
+/// with nothing marked, as he wrote it or, about one time in three,
+/// already corrected.
 List<Map<String, Object?>> assembleQuestions({
   required PromptMistake mistake,
   required CodePart part,
@@ -560,37 +512,35 @@ List<Map<String, Object?>> assembleQuestions({
       ai.hasPair && ai.pairLeft.isNotEmpty && ai.pairRight.isNotEmpty
       ? [ai.pairLeft, ai.pairRight]
       : null;
+  final wrong = usableWrongOptions(
+    ai.wrongOptions,
+    answer: part.boldCorrected,
+    ownWording: part.boldWritten,
+  );
+  final baseVerb = usableBaseVerb(ai.baseVerb, answer: part.boldCorrected);
+  final hasGap = part.chooseProblem == null;
   return [
-    if (part.chooseProblem == null)
+    if (hasGap)
       {
         'id': '${mistake.id}-s1',
         'game': GameType.chooseCorrection.jsonValue,
         ...shared,
         'prompt': part.choosePrompt,
         'answers': [part.boldCorrected],
-        'options': shuffled([
-          part.boldCorrected,
-          ...usableWrongOptions(
-            ai.chooseWrongOptions,
-            answer: part.boldCorrected,
-            ownWording: part.boldWritten,
-          ),
-        ]),
+        'options': shuffled([part.boldCorrected, ...wrong]),
         if (part.missingWord) 'missing_word': true,
         'focus': ai.focus,
         'hint': ai.hint,
       },
-    {
-      'id': '${mistake.id}-s2',
-      'game': GameType.fillGap.jsonValue,
-      ...shared,
-      'prompt': '$newExampleLabel ${ai.fillGapSentence}',
-      'answers': [ai.fillGapAnswer],
-      'options': shuffled([
-        ai.fillGapAnswer,
-        ...usableWrongOptions(ai.fillGapWrongOptions, answer: ai.fillGapAnswer),
-      ]),
-    },
+    if (hasGap)
+      {
+        'id': '${mistake.id}-s2',
+        'game': GameType.fillGap.jsonValue,
+        ...shared,
+        'prompt': part.gapPrompt,
+        'answers': [part.boldCorrected],
+        'options': shuffled([part.boldCorrected, ...wrong]),
+      },
     {
       'id': '${mistake.id}-s3',
       'game': GameType.repair.jsonValue,
@@ -602,21 +552,33 @@ List<Map<String, Object?>> assembleQuestions({
       'hint': ai.hint,
       'match_pair': ?matchPair,
     },
-    {
-      'id': '${mistake.id}-s4',
-      'game': GameType.fillGap.jsonValue,
-      ...shared,
-      'prompt': ai.typedSentence,
-      'answers': [ai.typedAnswer],
-    },
+    if (hasGap)
+      {
+        'id': '${mistake.id}-s4',
+        'game': GameType.fillGap.jsonValue,
+        ...shared,
+        'prompt': baseVerb.isEmpty
+            ? part.gapPrompt
+            : part.gapPrompt.replaceFirst(gapMark, '$gapMark ($baseVerb)'),
+        'answers': [part.boldCorrected],
+      },
     {
       'id': '${mistake.id}-s5',
       'game': GameType.spotError.jsonValue,
       ...shared,
-      'prompt': ai.spotSentence,
-      'answers': [ai.spotCorrected],
+      'prompt': part.spotErrorAlreadyCorrect ? part.window : part.writtenWindow,
+      'answers': [part.window],
     },
   ];
+}
+
+/// The base verb to show in brackets, or empty: one word or a short verb
+/// phrase, and never the answer itself.
+String usableBaseVerb(String baseVerb, {required String answer}) {
+  final verb = baseVerb.trim();
+  if (verb.isEmpty || wordCount(verb) > 3) return '';
+  if (normaliseAnswer(verb) == normaliseAnswer(answer)) return '';
+  return verb;
 }
 
 /// The key on a stored Repair question that carries the mistake's
@@ -763,7 +725,7 @@ List<QuestionCheck> findQuestionProblems({
   // Choose a correction. His own wording and a second right answer are
   // looked for even when the parser has already refused the question.
   if (part.chooseProblem == null) {
-    for (final o in ai.chooseWrongOptions) {
+    for (final o in ai.wrongOptions) {
       if (sameKey(o) == sameKey(part.boldWritten)) {
         add(
           'Choose a correction offers his own wording "$o" (taken out)',
@@ -801,74 +763,37 @@ List<QuestionCheck> findQuestionProblems({
     }
   }
 
-  // The two new Fill the gap sentences and the Spot the error sentence.
-  void gapChecks(String name, String stage, String sentence, String answer) {
-    final gaps = '___'.allMatches(sentence).length;
-    if (gaps != 1) add('$name has $gaps gaps, not one', stage);
-    if (answer.isEmpty) add('$name has no answer', stage);
-    if (isOwnSentence(sentence.replaceAll('___', answer))) {
+  // The two Fill the gap questions: his sentence with one gap, and the
+  // answer put back gives the corrected window.
+  for (final stage in ['s2', 's4']) {
+    final q = parsed['${mistake.id}-$stage'];
+    if (q == null) continue;
+    final gaps = gapMark.allMatches(q.prompt).length;
+    if (gaps != 1) {
+      add('${_gameName(stage)} has $gaps gaps, not one', stage);
+      continue;
+    }
+    final putBack = q.prompt
+        .replaceFirst(RegExp('$gapMark \\([^)]*\\)'), gapMark)
+        .replaceFirst(gapMark, part.boldCorrected);
+    if (putBack != part.window) {
       add(
-        '$name is his own sentence, not a new one',
+        '${_gameName(stage)} with its answer put back reads "$putBack", '
+        'not the corrected window "${part.window}"',
         stage,
-        CheckEffect.retryThenKeep,
       );
     }
   }
-
-  gapChecks(
-    'Fill the gap with options',
-    's2',
-    ai.fillGapSentence,
-    ai.fillGapAnswer,
-  );
-  final fillOptions =
-      1 +
-      usableWrongOptions(
-        ai.fillGapWrongOptions,
-        answer: ai.fillGapAnswer,
-      ).length;
-  if (fillOptions < 3 || fillOptions > 4) {
-    add(
-      'Fill the gap with options has $fillOptions options',
-      's2',
-      CheckEffect.retryThenKeep,
-    );
-  }
-  gapChecks('Fill the gap typed', 's4', ai.typedSentence, ai.typedAnswer);
-  if (RegExp(r'\(').hasMatch(ai.typedSentence) &&
-      !RegExp(r'___\s*\([^)]+\)').hasMatch(ai.typedSentence)) {
-    add(
-      'Fill the gap typed has brackets, but not straight after the gap',
-      's4',
-      CheckEffect.retryThenKeep,
-    );
-  }
-
-  if (ai.spotSentence.contains('**') || ai.spotSentence.contains('___')) {
-    add('Spot the error has marks or a gap', 's5');
-  }
-  if (isOwnSentence(ai.spotSentence)) {
-    add(
-      'Spot the error is his own sentence, not a new one',
-      's5',
-      CheckEffect.retryThenKeep,
-    );
-  }
-  final spotSame = ai.spotSentence.trim() == ai.spotCorrected.trim();
-  if (part.spotErrorAlreadyCorrect && !spotSame) {
-    add(
-      'Spot the error was to be already correct, but its corrected version '
-          'differs',
-      's5',
-      CheckEffect.retryThenKeep,
-    );
-  }
-  if (!part.spotErrorAlreadyCorrect && spotSame) {
-    add(
-      'Spot the error was to have the mistake, but it is already correct',
-      's5',
-      CheckEffect.retryThenKeep,
-    );
+  final fill = parsed['${mistake.id}-s2'];
+  if (fill != null) {
+    final n = fill.options?.length ?? 0;
+    if (n < 3 || n > 4) {
+      add(
+        'Fill the gap with options has $n options, not 3 or 4',
+        's2',
+        CheckEffect.retryThenKeep,
+      );
+    }
   }
 
   // The focus line and the hint.
@@ -886,12 +811,7 @@ List<QuestionCheck> findQuestionProblems({
       CheckEffect.dropsFocusAndHint,
     );
   }
-  final giveaways = {
-    part.boldCorrected,
-    ...ai.chooseWrongOptions,
-    ai.fillGapAnswer,
-    ai.typedAnswer,
-  };
+  final giveaways = {part.boldCorrected, ...ai.wrongOptions};
   for (final entry in {'focus line': ai.focus, 'hint': ai.hint}.entries) {
     for (final g in giveaways) {
       if (holdsPhrase(entry.value, g)) {
@@ -972,7 +892,7 @@ Map<String, Object?>? matchRoundFrom(List<AiPart> parts) {
 const String writtenByKey = 'written_by';
 // The number goes up when the way questions are written changes, so every
 // mistake is written once more.
-const String writtenByAi = 'ai-2';
+const String writtenByAi = 'ai-3';
 
 /// The questions the app keeps from [questions] after [problems]: a
 /// question a check refused is left out, and when the focus line or the
