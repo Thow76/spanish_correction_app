@@ -2,6 +2,8 @@
 
 Written 2026-11-25 from the Spanish Games build run's conversation with Andrew, and saved into this repo the same day. Notes, not decisions: Andrew's decisions about bringing the games into Corregir go in `claude/corregir_decision_log.md` (stage G), and build steps go in section 3 of `claude/corregir_reset_brief_and_build_plan.md` only once he has answered.
 
+**Superseded for the games' rules (5 Dec 2026):** `claude/corregir_games_rulebook.md` is the only authority for how the games work. This note is history; nothing in it, and above all nothing marked Proposal, overrides the rulebook.
+
 Purpose: carry the games work into the Corregir project, where the games become a standalone practice part of the app with its own back end. Each point is marked **Andrew** (he said or decided it) or **Proposal** (Claude's suggestion, not agreed).
 
 Checked against this repo on 25 Nov 2026 (see the note at the end): the handover's earlier summary used C3's original category names; C3 was revised on 21 Nov 2026 and the four categories are now Spelling, Grammar, Word Choice and Natural phrasing.

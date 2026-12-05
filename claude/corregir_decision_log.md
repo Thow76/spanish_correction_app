@@ -2,6 +2,8 @@
 
 Source of truth for decisions. One question is asked at a time; each answer becomes a decision; each decision changes the design in `claude/corregir_reset_brief_and_build_plan.md`; when the first build slice is decided the design becomes a build-ready task list.
 
+**For the games, `claude/corregir_games_rulebook.md` is the only authority (Andrew, 5 Dec 2026).** Stage G's entries below are history: where any of them differs from the rulebook, the rulebook wins, and a point it does not cover is asked of Andrew, never decided from an entry, a "Claude's reading" or a proposal here.
+
 Settled context (what the app is today and the direction of travel) lives in `claude/corregir_current_app_and_direction.md`. Nothing there is reopened here.
 
 To answer: reply in the conversation that asked, at any length. "None of these, because..." is a valid answer. A reply can also be a proposal to discuss; it only becomes a decision when Andrew says it is one.
