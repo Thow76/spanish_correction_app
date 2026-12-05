@@ -14,6 +14,7 @@ import 'dart:math';
 import 'answer_check.dart';
 import 'practice_subcategory.dart';
 import 'question.dart';
+import 'sentence_diff.dart';
 
 /// The gap in a Fill the gap prompt, and the slot in a Choose a correction
 /// prompt.
@@ -128,6 +129,67 @@ bool spotErrorCanCheck(
   if (saidCorrect) return true;
   return normaliseAnswer(typed).isNotEmpty &&
       typed.trim() != question.promptText.trim();
+}
+
+/// Spot the error, once the learner has said the sentence needs fixing:
+/// the sentence with the wrong words marked (the words not in the
+/// corrected sentence). When a word was only left out, nothing was
+/// written wrong, so the words either side of the gap are marked
+/// instead. Empty when the sentence is already correct.
+List<PromptRun> spotErrorMarkedRuns(Question question) {
+  if (question.answers.isEmpty) return const [];
+  final prompt = question.promptText.trim();
+  final corrected = question.answers.first.trim();
+  final diff = sentenceDiff(prompt, corrected);
+  var marked = [for (final w in diff) w.changed];
+  if (!marked.contains(true)) {
+    // A word left out: mark the words either side of where it goes.
+    final other = sentenceDiff(corrected, prompt);
+    final at = other.indexWhere((w) => w.changed);
+    if (at < 0) return const [];
+    marked = List<bool>.filled(diff.length, false);
+    if (at - 1 >= 0 && at - 1 < diff.length) marked[at - 1] = true;
+    if (at < diff.length) marked[at] = true;
+  }
+  final runs = <PromptRun>[];
+  for (var i = 0; i < diff.length; i++) {
+    final text = (i == 0 ? '' : ' ') + diff[i].word;
+    final mark = marked[i];
+    if (runs.isNotEmpty && runs.last.marked == mark) {
+      runs[runs.length - 1] = PromptRun(runs.last.text + text, marked: mark);
+    } else if (mark && i > 0) {
+      // Keep the space outside the marked words.
+      runs.add(const PromptRun(' ', marked: false));
+      runs.add(PromptRun(diff[i].word, marked: true));
+    } else {
+      runs.add(PromptRun(text, marked: mark));
+    }
+  }
+  return _mergedRuns(runs);
+}
+
+/// Spot the error: true when the mistake was only a word left out, so the
+/// marked words are the ones either side of the gap.
+bool spotErrorWordLeftOut(Question question) {
+  if (question.answers.isEmpty || spotErrorSentenceIsCorrect(question)) {
+    return false;
+  }
+  return !sentenceDiff(
+    question.promptText,
+    question.answers.first,
+  ).any((w) => w.changed);
+}
+
+List<PromptRun> _mergedRuns(List<PromptRun> runs) {
+  final out = <PromptRun>[];
+  for (final r in runs) {
+    if (out.isNotEmpty && out.last.marked == r.marked) {
+      out[out.length - 1] = PromptRun(out.last.text + r.text, marked: r.marked);
+    } else {
+      out.add(r);
+    }
+  }
+  return out;
 }
 
 /// A Fill the gap prompt cut at its gap: the text before it and after it.

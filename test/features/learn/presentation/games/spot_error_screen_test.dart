@@ -1,6 +1,7 @@
 // Offline tests for the Spot the error screen (slice L, step L.3).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spanish_correction_app/features/learn/presentation/games/game_frame.dart';
 import 'package:spanish_correction_app/features/learn/presentation/games/spot_error_screen.dart';
 import 'package:spanish_correction_app/features/practice/domain/question.dart';
 import 'package:spanish_correction_app/features/practice/domain/question_parser.dart';
@@ -43,7 +44,17 @@ void main() {
     expect(buttonEnabled(tester), isFalse);
     await tester.tap(find.byKey(const ValueKey('game-spot-needs-fixing')));
     await tester.pump();
-    // The sentence becomes the field, still as written.
+    // The wrong words are marked, and the field starts as written.
+    final marked = tester.widget<MarkedSentence>(
+      find.byKey(const ValueKey('game-spot-marked')),
+    );
+    expect(
+      [
+        for (final r in marked.runs)
+          if (r.marked) r.text,
+      ],
+      ['en'],
+    );
     expect(
       tester.widget<TextField>(field).controller!.text,
       'Voy en la playa.',
@@ -69,7 +80,7 @@ void main() {
     final log = await open(tester);
     await tester.tap(find.byKey(const ValueKey('game-spot-correct')));
     await tester.pump();
-    await tapButton(tester);
+    // Checked straight away: nothing to correct.
 
     expect(find.text('Not quite'), findsOneWidget);
     expect(shownRightAnswer(tester), right);
@@ -115,5 +126,76 @@ void main() {
     await tapButton(tester);
     expect(log.outcomes.single.correct, isTrue);
     expect(log.outcomes.single.hinted, isTrue);
+  });
+
+  group('an already correct sentence', () {
+    final already = questionFromJson({
+      ...question.toJson(),
+      'prompt': 'Voy a la playa.',
+      'answers': ['Voy a la playa.'],
+    });
+
+    Future<GameLog> openAlready(WidgetTester tester) async {
+      final log = GameLog();
+      await pumpGame(
+        tester,
+        SpotErrorScreen(
+          question: already,
+          current: 4,
+          total: 6,
+          onNext: () => log.nexts++,
+          onChecked: log.outcomes.add,
+        ),
+      );
+      return log;
+    }
+
+    testWidgets('It\'s correct: the app agrees and he moves on', (
+      tester,
+    ) async {
+      final log = await openAlready(tester);
+      await tester.tap(find.byKey(const ValueKey('game-spot-correct')));
+      await tester.pump();
+      expect(find.text('Correct'), findsOneWidget);
+      expect(log.outcomes.single.correct, isTrue);
+      await tapButton(tester);
+      expect(log.nexts, 1);
+    });
+
+    testWidgets('It needs fixing: not right, and no field', (tester) async {
+      final log = await openAlready(tester);
+      await tester.tap(find.byKey(const ValueKey('game-spot-needs-fixing')));
+      await tester.pump();
+      expect(find.text('Not quite'), findsOneWidget);
+      expect(field, findsNothing);
+      expect(log.outcomes.single.correct, isFalse);
+    });
+  });
+
+  testWidgets('a word left out: the words either side are marked', (
+    tester,
+  ) async {
+    final leftOut = questionFromJson({
+      ...question.toJson(),
+      'prompt': 'Quiero ir playa mañana.',
+      'answers': ['Quiero ir a la playa mañana.'],
+    });
+    await pumpGame(
+      tester,
+      SpotErrorScreen(question: leftOut, current: 4, total: 6, onNext: () {}),
+    );
+    await tester.tap(find.byKey(const ValueKey('game-spot-needs-fixing')));
+    await tester.pump();
+    final marked = tester.widget<MarkedSentence>(
+      find.byKey(const ValueKey('game-spot-marked')),
+    );
+    expect(
+      [
+        for (final r in marked.runs)
+          if (r.marked) r.text,
+      ],
+      ['ir playa'],
+    );
+    expect(marked.runs.map((r) => r.text).join(), 'Quiero ir playa mañana.');
   });
 }
