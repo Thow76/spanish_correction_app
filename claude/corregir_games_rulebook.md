@@ -82,7 +82,8 @@ On the result itself, not behind a link:
 - **A group is chosen once and goes through every stage together, and passes as a whole** (5 Dec): "you need to complete all the answers in that group successfully"; 9 of 10 does not move on until the last one is right. **There is no "one kind for stages 1 to 3, mixed from stage 4" default**; the learner's choice of one kind or mixed is made once when the group is made (5 Dec).
 - After an unsuccessful finish he can **try again straight away, with only the ones he got wrong** (handover).
 - **Three wrong answers in a row** (the first round and two retries): a dialogue asks whether to move the mistake into a revision group so the group can proceed. **If he says no, it stays in the group** (5 Dec).
-- **Revision group**: at the same stage (it does not drop back a stage); playable once 5 have built up there (G6).
+- **A wrong answer never drops a mistake back a stage in Guided play** (G6: the revision group is "at the same stage", "it does not drop back a stage"). The old sheet's drop-back-and-lock rule does not apply. A stuck mistake goes to the revision group only through the three-wrong dialogue above.
+- **Revision group**: at the same stage; playable once 5 have built up there (G6).
 - **Spaced stages**: after a group passes, its next stage opens after 1 day, 2 days, 4 days, a week and two weeks (the numbers sit in one place in the code), with a notification (G6). One reminder a day at a time he sets, 6 pm to start, only on days a group opens (G12).
 
 ## Open questions (not covered by Andrew's rules: ask, do not guess)
@@ -90,8 +91,7 @@ On the result itself, not behind a link:
 These are real gaps found on 5 Dec 2026. Until Andrew answers one, leave it as it is built and do not change it.
 
 1. **Choose a correction second try.** The original prompt gives every stage 1 and 3 question a hint and a second try after a wrong first try; the web games and the Corregir build give the hint and second try only in Repair. Which?
-2. **What a wrong answer does to a mistake's stage in Guided.** The old sheet's ladder dropped a mistake back one stage and locked the stage it failed. Andrew's group rules (retry only the wrong ones, revision group at the same stage) never say a mistake drops back. Does the drop-back still apply anywhere?
-3. **Matching with fewer than four pairs.** The original says use Matching only with at least four suitable items. When a group gives fewer, is the final round Sentence ordering alone, or does it wait for more?
-4. **Spot the error's "already correct" sentences.** With his own sentence only, an "already correct" question shows his corrected sentence. Is that what he wants, or should every Spot the error show his mistake? (Already flagged to review later.)
-5. **Translation for mistakes with no English version.** The rule says such a mistake gets no translation question. Does it then skip stage 6 and go straight to the final round with its group?
-6. **Hint for Repair with no hint written.** The original says leave it empty and the app has its own fallback; the fallback wording has never been agreed.
+2. **Matching with fewer than four pairs.** The original says use Matching only with at least four suitable items. When a group gives fewer, is the final round Sentence ordering alone, or does it wait for more?
+3. **Spot the error's "already correct" sentences.** With his own sentence only, an "already correct" question shows his corrected sentence. Is that what he wants, or should every Spot the error show his mistake? (Already flagged to review later.)
+4. **Translation for mistakes with no English version.** The rule says such a mistake gets no translation question. Does it then skip stage 6 and go straight to the final round with its group?
+5. **Hint for Repair with no hint written.** The original says leave it empty and the app has its own fallback; the fallback wording has never been agreed.
