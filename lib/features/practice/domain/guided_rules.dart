@@ -2,8 +2,7 @@
 /// P.9; decision G6).
 ///
 /// Everything here is plain Dart: the sizes a Guided group may have, how a
-/// larger pile of mistakes is split, which kind of group is suggested first,
-/// how long the wait is after a group passes a stage, and what one finished
+/// larger pile of mistakes is split, how long the wait is after a group passes a stage, and what one finished
 /// round means for each mistake in a group. The part that reads and writes
 /// the practice database is `application/guided_practice.dart`.
 library;
@@ -22,13 +21,11 @@ const int largestGuidedGroup = 15;
 /// played (G6, point 2): the same as the smallest Guided group.
 const int revisionGroupPlayableAt = 5;
 
-/// How many retries in a row a mistake may stay wrong before it leaves its
-/// group for the stage's revision group (G6, point 1).
+/// How many retries in a row a mistake may stay wrong (after it was wrong
+/// in the first round too: three wrong in a row) before the learner is
+/// asked whether to move it to the stage's revision group (G6, point 1, as
+/// corrected by G14). It moves only if the learner says yes.
 const int retriesBeforeRevision = 2;
-
-/// The first stage at which a suggested group starts as mixed. Below it a
-/// suggested group starts as one kind (G6, point 5).
-const int firstMixedStageRank = 4;
 
 /// The wait after a group passes a stage, before its next stage opens (G6,
 /// point 4). The first entry is the wait after stage 1, the next after
@@ -89,11 +86,6 @@ List<int> suggestedSplit(int count) {
   final larger = count % groups;
   return [for (var i = 0; i < groups; i++) i < larger ? base + 1 : base];
 }
-
-/// Whether a suggested group at stage [stageRank] starts as one kind (true)
-/// or as mixed (false). The learner can change it each time. Stages 1 to 3
-/// start as one kind; stage 4 and everything after it start as mixed.
-bool startsAsOneKind(int stageRank) => stageRank < firstMixedStageRank;
 
 /// The wait after a group passes stage [passedStageRank] (1 to 6), or none
 /// when nothing follows (after the final round).
@@ -166,7 +158,7 @@ class RoundVerdict {
     required this.wasRetry,
     required this.missed,
     required this.failedRetries,
-    required this.toRevision,
+    required this.readyToMove,
   });
 
   /// Whether the round was a retry.
@@ -180,14 +172,15 @@ class RoundVerdict {
   /// stayed wrong.
   final Map<String, int> failedRetries;
 
-  /// The mistakes that leave the group for the stage's revision group,
-  /// because they were still wrong after [retriesBeforeRevision] retries.
-  final List<String> toRevision;
+  /// The mistakes wrong three times in a row (the first round and
+  /// [retriesBeforeRevision] retries), which the learner is now asked
+  /// whether to move to the stage's revision group (G14). Nothing moves
+  /// them unless the learner says yes; each is still in [missed], so the
+  /// group cannot pass while it stays.
+  final List<String> readyToMove;
 
-  /// Whether the group passes: nothing is left to retry and at least one
-  /// mistake stays in the group.
-  bool passesWith(int membersBefore) =>
-      missed.isEmpty && membersBefore > toRevision.length;
+  /// Whether the group passes: nothing is left to retry.
+  bool get passes => missed.isEmpty;
 }
 
 /// Judges one finished round.
@@ -198,9 +191,12 @@ class RoundVerdict {
 ///
 /// - A mistake answered wrong is missed. In a full round its count of
 ///   failed retries starts at 0; in a retry the count goes up by one.
-/// - A mistake that reaches [retriesBeforeRevision] failed retries leaves
-///   for the revision group. In a revision group ([inRevisionGroup]) there
-///   is nowhere else to go: it stays, and its count starts again.
+/// - A mistake that reaches [retriesBeforeRevision] failed retries or more
+///   is named as ready to move to the revision group, and stays missed:
+///   it moves only when the learner says yes
+///   (`GuidedPractice.moveToRevision`); if not, it stays and its count
+///   carries on (G14). In a revision group ([inRevisionGroup]) there is
+///   nowhere else to go: it is never offered, and its count starts again.
 /// - A mistake answered right is no longer missed.
 ///
 /// Throws an [ArgumentError] when [rightByItem] does not cover exactly the
@@ -224,26 +220,24 @@ RoundVerdict judgeRound({
   }
   final missed = <String>[];
   final failed = <String, int>{};
-  final toRevision = <String>[];
+  final readyToMove = <String>[];
   for (final member in played) {
     if (rightByItem[member.itemId]!) continue;
     final count = wasRetry ? member.failedRetries + 1 : 0;
+    missed.add(member.itemId);
     if (count >= retriesBeforeRevision) {
-      if (!inRevisionGroup) {
-        toRevision.add(member.itemId);
+      if (inRevisionGroup) {
+        failed[member.itemId] = 0;
         continue;
       }
-      missed.add(member.itemId);
-      failed[member.itemId] = 0;
-      continue;
+      readyToMove.add(member.itemId);
     }
-    missed.add(member.itemId);
     failed[member.itemId] = count;
   }
   return RoundVerdict(
     wasRetry: wasRetry,
     missed: missed,
     failedRetries: failed,
-    toRevision: toRevision,
+    readyToMove: readyToMove,
   );
 }

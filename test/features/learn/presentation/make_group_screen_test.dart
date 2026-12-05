@@ -250,20 +250,19 @@ void main() {
     expect(find.text('Stage 1 · 5 mistakes · Mixed'), findsOneWidget);
   });
 
-  testWidgets('from stage 4 a group starts as mixed', (tester) async {
+  testWidgets('at stage 4 the choice still starts as one kind; mixed is '
+      'chosen only by the learner', (tester) async {
     await tester.runAsync(() => addMistakes('g', 5, ladderStage: 4));
     await open(tester);
 
-    // Mixed is already chosen, so "Every category" is on offer.
-    expect(
-      find.byKey(const ValueKey('make-group-category-all')),
-      findsOneWidget,
-    );
+    // No stage-based switch to mixed: a category has to be chosen.
+    expect(find.byKey(const ValueKey('make-group-category-all')), findsNothing);
+    await tapKey(tester, 'make-group-category-Grammar');
     await tapKey(tester, 'make-group-count-5');
     await tapKey(tester, 'make-group-store');
 
     final stored = await groups(tester);
-    expect(stored.single.group.kind, PracticeGroupKind.mixed);
+    expect(stored.single.group.kind, PracticeGroupKind.oneKind);
     expect(stored.single.group.stage, 4);
   });
 

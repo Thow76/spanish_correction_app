@@ -122,8 +122,8 @@ void main() {
     },
   );
 
-  /// Gets [ids] wrong in a full round and in two retries, which sends them
-  /// to the revision group.
+  /// Gets [ids] wrong in a full round and in two retries, which makes them
+  /// ready to move to the revision group.
   Future<GuidedRoundResult> failThreeTimes(
     String groupId,
     Set<String> ids,
@@ -131,6 +131,13 @@ void main() {
     await playRound(groupId, wrong: ids);
     await playRound(groupId, wrong: ids);
     return playRound(groupId, wrong: ids);
+  }
+
+  /// Gets [ids] wrong three times and then says yes to moving them to the
+  /// revision group.
+  Future<GuidedRoundResult> failAndMove(String groupId, Set<String> ids) async {
+    await failThreeTimes(groupId, ids);
+    return practice.moveToRevision(groupId: groupId, itemIds: ids.toList());
   }
 
   group('making suggested groups', () {
@@ -143,6 +150,7 @@ void main() {
         language: 'spanish',
         stage: 1,
         count: 5,
+        oneKind: true,
         subcategory: PracticeSubcategory.articles,
       );
 
@@ -184,6 +192,7 @@ void main() {
         language: 'spanish',
         stage: 1,
         count: 10,
+        oneKind: true,
         category: PracticeCategory.grammar,
       )).single;
 
@@ -201,36 +210,38 @@ void main() {
         language: 'spanish',
         stage: 1,
         count: 15,
+        oneKind: true,
         subcategory: PracticeSubcategory.prepositions,
       )).single;
       expect(await memberIds(group.id), hasLength(15));
     });
 
-    test('the choice starts at one kind for stages 1 to 3', () async {
-      for (final stage in [1, 2, 3]) {
+    test('one kind needs a kind named, at any stage', () async {
+      for (final stage in [1, 4]) {
         await addMistakes('s$stage-', 5, ladderStage: stage);
         final group = (await practice.makeSuggestedGroups(
           language: 'spanish',
           stage: stage,
           count: 5,
+          oneKind: true,
           category: PracticeCategory.grammar,
         )).single;
         expect(group.kind, PracticeGroupKind.oneKind);
         expect(group.stage, stage);
       }
-      // One kind with no kind named cannot be made.
       await addMistakes('more', 5);
       expect(
         () => practice.makeSuggestedGroups(
           language: 'spanish',
           stage: 1,
           count: 5,
+          oneKind: true,
         ),
         refused,
       );
     });
 
-    test('and at mixed from stage 4, spread across the kinds', () async {
+    test('a mixed group is spread across the kinds', () async {
       await addMistakes('prep', 4, ladderStage: 4);
       await addMistakes(
         'acc',
@@ -251,6 +262,7 @@ void main() {
         language: 'spanish',
         stage: 4,
         count: 5,
+        oneKind: false,
       )).single;
 
       expect(group.kind, PracticeGroupKind.mixed);
@@ -301,6 +313,7 @@ void main() {
         language: 'spanish',
         stage: 1,
         count: 22,
+        oneKind: true,
         subcategory: PracticeSubcategory.prepositions,
       );
 
@@ -322,6 +335,7 @@ void main() {
             language: 'spanish',
             stage: 1,
             count: count,
+            oneKind: true,
             subcategory: PracticeSubcategory.prepositions,
           ),
           refused,
@@ -348,6 +362,7 @@ void main() {
             language: 'spanish',
             stage: 1,
             count: chosen,
+            oneKind: true,
             subcategory: PracticeSubcategory.prepositions,
           );
           expect(groups, hasLength(1));
@@ -387,6 +402,7 @@ void main() {
           language: 'spanish',
           stage: 1,
           count: 5,
+          oneKind: true,
           subcategory: PracticeSubcategory.prepositions,
         ),
         refused,
@@ -401,6 +417,7 @@ void main() {
           language: 'spanish',
           stage: 1,
           count: 17,
+          oneKind: true,
           subcategory: PracticeSubcategory.prepositions,
         ),
         refused,
@@ -734,7 +751,7 @@ void main() {
   });
 
   group('the revision group', () {
-    test('a mistake still wrong after two retries leaves its group for '
+    test('a mistake still wrong after two retries can leave its group for '
         'the revision group of its stage, without changing stage', () async {
       final ids = await addMistakes('late', 5, ladderStage: 3);
       final group = await handPicked(ids);
@@ -743,11 +760,22 @@ void main() {
       expect(full.outcome, GuidedRoundOutcome.retry);
       final first = await playRound(group.id, wrong: {'late2'});
       expect(first.outcome, GuidedRoundOutcome.retry);
-      expect(first.movedToRevisionItemIds, isEmpty);
+      expect(first.readyToMoveItemIds, isEmpty);
       expect(await practice.revisionGroups(), isEmpty);
 
       now = DateTime(2026, 12, 1, 20);
-      final second = await playRound(group.id, wrong: {'late2'});
+      final third = await playRound(group.id, wrong: {'late2'});
+      // Nothing moves until the learner says yes.
+      expect(third.outcome, GuidedRoundOutcome.retry);
+      expect(third.readyToMoveItemIds, ['late2']);
+      expect(third.movedToRevisionItemIds, isEmpty);
+      expect(await practice.revisionGroups(), isEmpty);
+      expect(await memberIds(group.id), hasLength(5));
+
+      final second = await practice.moveToRevision(
+        groupId: group.id,
+        itemIds: ['late2'],
+      );
 
       // The stuck mistake has gone, so the rest of the group passes.
       expect(second.movedToRevisionItemIds, ['late2']);
@@ -786,7 +814,7 @@ void main() {
 
       // One failed retry: z1 stays, and the group waits for it.
       expect(result.outcome, GuidedRoundOutcome.retry);
-      expect(result.movedToRevisionItemIds, isEmpty);
+      expect(result.readyToMoveItemIds, isEmpty);
       final waiting = await groupRow(group.id);
       expect(waiting.stage, 1);
       expect(waiting.retriesAtStage, 1);
@@ -802,6 +830,7 @@ void main() {
       await playRound(group.id, wrong: {'w1', 'w2'});
       await playRound(group.id, wrong: {'w1', 'w2'});
       await playRound(group.id, wrong: {'w1'});
+      await practice.moveToRevision(groupId: group.id, itemIds: ['w1']);
       // Both failed the first retry; w1 failed the second and has left,
       // w2 was right in it, so the group has passed without w1.
       expect(await memberIds(group.id), ['w2', 'w3', 'w4', 'w5']);
@@ -814,7 +843,7 @@ void main() {
       final ids = await addMistakes('prep', 5);
       final group = await handPicked(ids);
 
-      final result = await failThreeTimes(group.id, ids.toSet());
+      final result = await failAndMove(group.id, ids.toSet());
 
       expect(result.outcome, GuidedRoundOutcome.emptied);
       expect(result.movedToRevisionItemIds, ids);
@@ -828,7 +857,7 @@ void main() {
     test('is not playable at 4 and is playable at 5', () async {
       final ids = await addMistakes('prep', 5);
       final group = await handPicked(ids);
-      await failThreeTimes(group.id, ids.take(4).toSet());
+      await failAndMove(group.id, ids.take(4).toSet());
 
       final atFour = (await practice.revisionGroups()).single;
       expect(atFour.count, 4);
@@ -843,7 +872,7 @@ void main() {
 
       final more = await addMistakes('art', 5);
       final second = await handPicked(more);
-      await failThreeTimes(second.id, {'art1'});
+      await failAndMove(second.id, {'art1'});
 
       final atFive = (await practice.revisionGroups()).single;
       expect(atFive.group.id, atFour.group.id);
@@ -862,8 +891,8 @@ void main() {
     test('is kept apart for each stage', () async {
       final early = await addMistakes('early', 5);
       final late = await addMistakes('late', 5, ladderStage: 3);
-      await failThreeTimes((await handPicked(early)).id, {'early1'});
-      await failThreeTimes((await handPicked(late)).id, {'late1', 'late2'});
+      await failAndMove((await handPicked(early)).id, {'early1'});
+      await failAndMove((await handPicked(late)).id, {'late1', 'late2'});
 
       final revisions = await practice.revisionGroups();
       expect(revisions.map((r) => r.stage), [1, 3]);
@@ -873,7 +902,7 @@ void main() {
     test('once playable it plays, retries and passes like any '
         'group', () async {
       final ids = await addMistakes('prep', 5);
-      await failThreeTimes((await handPicked(ids)).id, ids.toSet());
+      await failAndMove((await handPicked(ids)).id, ids.toSet());
       final revision = (await practice.revisionGroups()).single;
       expect(revision.isPlayable, isTrue);
       // Mistakes waiting in a revision group are not offered for a new
@@ -909,13 +938,17 @@ void main() {
     test('a mistake stuck again inside a revision group stays in it, and '
         'the group passes only when every answer is right', () async {
       final ids = await addMistakes('prep', 5);
-      await failThreeTimes((await handPicked(ids)).id, ids.toSet());
+      await failAndMove((await handPicked(ids)).id, ids.toSet());
       final revision = (await practice.revisionGroups()).single;
 
       final result = await failThreeTimes(revision.group.id, {'prep1'});
 
       expect(result.outcome, GuidedRoundOutcome.retry);
-      expect(result.movedToRevisionItemIds, isEmpty);
+      expect(result.readyToMoveItemIds, isEmpty);
+      await expectLater(
+        practice.moveToRevision(groupId: revision.group.id, itemIds: ['prep1']),
+        refused,
+      );
       expect(await memberIds(revision.group.id), ids);
       expect(await roundIds(revision.group.id), ['prep1']);
       expect((await mistake('prep1')).ladderStage, 0);
@@ -925,15 +958,58 @@ void main() {
       );
     });
 
+    test('saying no keeps the mistake in its group: it is offered again '
+        'after each wrong answer, and the group passes once it is '
+        'right', () async {
+      final group = await handPicked(await addMistakes('no', 5));
+      final third = await failThreeTimes(group.id, {'no1'});
+      expect(third.readyToMoveItemIds, ['no1']);
+
+      // The learner said no, so nothing was moved.
+      final fourth = await playRound(group.id, wrong: {'no1'});
+      expect(fourth.outcome, GuidedRoundOutcome.retry);
+      expect(fourth.readyToMoveItemIds, ['no1']);
+      expect(await memberIds(group.id), hasLength(5));
+      expect(await practice.revisionGroups(), isEmpty);
+
+      final right = await playRound(group.id);
+      expect(right.outcome, GuidedRoundOutcome.passed);
+      expect(await memberIds(group.id), hasLength(5));
+      expect((await groupRow(group.id)).stage, 2);
+    });
+
+    test('only a mistake wrong three times in a row can be moved', () async {
+      final group = await handPicked(await addMistakes('ref', 5));
+      await playRound(group.id, wrong: {'ref1', 'ref2'});
+      await playRound(group.id, wrong: {'ref1', 'ref2'});
+      final third = await playRound(group.id, wrong: {'ref1'});
+      expect(third.readyToMoveItemIds, ['ref1']);
+
+      // ref2 was right in the last round, ref3 was never wrong.
+      for (final ids in [
+        ['ref2'],
+        ['ref3'],
+        ['ref1', 'ref2'],
+        <String>[],
+      ]) {
+        await expectLater(
+          practice.moveToRevision(groupId: group.id, itemIds: ids),
+          refused,
+        );
+      }
+      expect(await memberIds(group.id), hasLength(5));
+      expect(await practice.revisionGroups(), isEmpty);
+    });
+
     test('a mistake that arrives during a retry has to be answered before '
         'the group passes', () async {
       final ids = await addMistakes('prep', 5);
-      await failThreeTimes((await handPicked(ids)).id, ids.toSet());
+      await failAndMove((await handPicked(ids)).id, ids.toSet());
       final revision = (await practice.revisionGroups()).single;
       await playRound(revision.group.id, wrong: {'prep1'});
 
       final more = await addMistakes('art', 5);
-      await failThreeTimes((await handPicked(more)).id, {'art1'});
+      await failAndMove((await handPicked(more)).id, {'art1'});
 
       expect(await roundIds(revision.group.id), ['prep1', 'art1']);
       final result = await playRound(revision.group.id);
@@ -944,12 +1020,12 @@ void main() {
     test('after it has passed, the next stuck mistakes start a new '
         'revision group for the stage', () async {
       final ids = await addMistakes('prep', 5);
-      await failThreeTimes((await handPicked(ids)).id, ids.toSet());
+      await failAndMove((await handPicked(ids)).id, ids.toSet());
       final first = (await practice.revisionGroups()).single;
       await playRound(first.group.id);
 
       final more = await addMistakes('art', 5);
-      await failThreeTimes((await handPicked(more)).id, {'art1'});
+      await failAndMove((await handPicked(more)).id, {'art1'});
 
       final second = (await practice.revisionGroups()).single;
       expect(second.group.id, isNot(first.group.id));

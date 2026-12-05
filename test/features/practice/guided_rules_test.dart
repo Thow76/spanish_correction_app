@@ -78,14 +78,6 @@ void main() {
   });
 
   group('one kind or mixed', () {
-    test('a suggested group starts as one kind for stages 1 to 3', () {
-      expect([1, 2, 3].map(startsAsOneKind), everyElement(isTrue));
-    });
-
-    test('and as mixed from stage 4', () {
-      expect([4, 5, 6].map(startsAsOneKind), everyElement(isFalse));
-    });
-
     test('a mixed pick takes one from each kind in turn', () {
       final picked = pickAcrossKinds([
         ['a1', 'a2', 'a3', 'a4'],
@@ -157,8 +149,8 @@ void main() {
       );
       expect(verdict.wasRetry, isFalse);
       expect(verdict.missed, isEmpty);
-      expect(verdict.toRevision, isEmpty);
-      expect(verdict.passesWith(3), isTrue);
+      expect(verdict.readyToMove, isEmpty);
+      expect(verdict.passes, isTrue);
     });
 
     test('one wrong answer is enough to stop the pass', () {
@@ -168,8 +160,8 @@ void main() {
       );
       expect(verdict.missed, ['b']);
       expect(verdict.failedRetries, {'b': 0});
-      expect(verdict.toRevision, isEmpty);
-      expect(verdict.passesWith(3), isFalse);
+      expect(verdict.readyToMove, isEmpty);
+      expect(verdict.passes, isFalse);
     });
 
     test('a retry holds only the missed ones', () {
@@ -194,11 +186,11 @@ void main() {
       expect(verdict.wasRetry, isTrue);
       expect(verdict.missed, ['b']);
       expect(verdict.failedRetries, {'b': 1});
-      expect(verdict.toRevision, isEmpty);
+      expect(verdict.readyToMove, isEmpty);
     });
 
-    test('still wrong after two retries leaves for the revision group, and '
-        'the rest pass', () {
+    test('wrong three times in a row: named as ready to move, but it '
+        'stays in the group, missed, so the group does not pass (G14)', () {
       final verdict = judgeRound(
         members: const [
           GroupMember(itemId: 'a'),
@@ -206,20 +198,34 @@ void main() {
         ],
         rightByItem: {'b': false},
       );
-      expect(verdict.toRevision, ['b']);
-      expect(verdict.missed, isEmpty);
-      expect(verdict.passesWith(2), isTrue);
+      expect(verdict.readyToMove, ['b']);
+      expect(verdict.missed, ['b']);
+      expect(verdict.failedRetries, {'b': 2});
+      expect(verdict.passes, isFalse);
     });
 
-    test('a group that loses every mistake does not pass', () {
+    test('kept in the group after saying no, its count carries on and it '
+        'is offered again', () {
       final verdict = judgeRound(
         members: const [
-          GroupMember(itemId: 'b', missedLastRound: true, failedRetries: 1),
+          GroupMember(itemId: 'b', missedLastRound: true, failedRetries: 2),
         ],
         rightByItem: {'b': false},
       );
-      expect(verdict.toRevision, ['b']);
-      expect(verdict.passesWith(1), isFalse);
+      expect(verdict.readyToMove, ['b']);
+      expect(verdict.failedRetries, {'b': 3});
+    });
+
+    test('right at last after saying no: the group passes', () {
+      final verdict = judgeRound(
+        members: const [
+          GroupMember(itemId: 'a'),
+          GroupMember(itemId: 'b', missedLastRound: true, failedRetries: 2),
+        ],
+        rightByItem: {'b': true},
+      );
+      expect(verdict.readyToMove, isEmpty);
+      expect(verdict.passes, isTrue);
     });
 
     test('in a revision group it stays and its count starts again', () {
@@ -231,7 +237,7 @@ void main() {
         rightByItem: {'b': false},
         inRevisionGroup: true,
       );
-      expect(verdict.toRevision, isEmpty);
+      expect(verdict.readyToMove, isEmpty);
       expect(verdict.missed, ['b']);
       expect(verdict.failedRetries, {'b': 0});
     });

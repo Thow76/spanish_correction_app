@@ -42,6 +42,26 @@ class GameOutcome {
   final String answer;
 }
 
+/// Whether [outcome] counts as right in a round's result (G14; step
+/// L.10): a right answer, except a right answer to Repair after the hint,
+/// which counts as a miss.
+bool countsAsRightInRound(GameOutcome outcome) =>
+    outcome.correct &&
+    !(outcome.question.game == GameType.repair && outcome.hinted);
+
+/// A round's result for each mistake, from every checked question in it:
+/// right only if every one of its answers counts as right
+/// ([countsAsRightInRound]). Keyed by the mistake's id (the question's
+/// item), as `GuidedPractice.finishRound` takes it.
+Map<String, bool> roundRightByItem(Iterable<GameOutcome> outcomes) {
+  final right = <String, bool>{};
+  for (final outcome in outcomes) {
+    final item = outcome.question.item;
+    right[item] = (right[item] ?? true) && countsAsRightInRound(outcome);
+  }
+  return right;
+}
+
 /// "Question 2 of 7": the round count beside the category chip. The games
 /// have no progress bar; this line is the only sign of how far the round
 /// has gone.
