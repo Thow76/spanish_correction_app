@@ -9,7 +9,9 @@
 ///
 /// The script had five stages. Stage 6, the translation stage, was added in
 /// Corregir straight after Spot the error (step P.10, decision G7), which
-/// moved consolidation and retired up by one. It follows the same rules as
+/// moved consolidation and retired up by one. Since 5 Dec 2026 (Andrew)
+/// stage 6 is Sentence ordering and Matching, and Translation is the final
+/// round (rank 7). It follows the same rules as
 /// the stages before it. Nothing had been played when the ranks moved: a
 /// mistake copied from Saved starts at 0.
 ///

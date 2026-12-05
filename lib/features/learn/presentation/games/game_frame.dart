@@ -275,12 +275,18 @@ class OptionTile extends StatelessWidget {
     required this.label,
     required this.state,
     required this.onTap,
+    this.compact = false,
     super.key,
   });
 
   final String label;
   final OptionState state;
   final VoidCallback? onTap;
+
+  /// True for a word chip in Sentence ordering: as wide as its word, so
+  /// the chips sit side by side and wrap onto the next line, instead of
+  /// each filling the width (Andrew, 5 Dec 2026).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -321,11 +327,11 @@ class OptionTile extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.md,
+            constraints: BoxConstraints(minHeight: compact ? 0 : 48),
+            alignment: compact ? null : Alignment.center,
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? AppSpacing.md : AppSpacing.lg,
+              vertical: compact ? AppSpacing.sm : AppSpacing.md,
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),

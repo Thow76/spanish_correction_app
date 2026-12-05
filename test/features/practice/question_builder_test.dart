@@ -487,7 +487,7 @@ void main() {
     test('a window of 8 words or fewer is shuffled whole', () {
       final q = build(wrongPreposition).forGame(GameType.order)!;
       expect(q.id, 'M1-sc1');
-      expect(q.stage, LadderStage.consolidation);
+      expect(q.stage, LadderStage.six);
       expect(q.prompt, 'Voy a la playa.');
       expect(q.answers, ['Voy a la playa.']);
       expect(q.hasFixedEnds, isFalse);
@@ -623,7 +623,7 @@ void main() {
       final q = round.question;
       expect(q.id, 'round-1');
       expect(q.game, GameType.match);
-      expect(q.stage, LadderStage.consolidation);
+      expect(q.stage, LadderStage.six);
       expect(q.prompt, defaultMatchPrompt);
       expect(q.pairs, const [
         MatchPair('en', 'a'),

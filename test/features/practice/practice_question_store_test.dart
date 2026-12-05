@@ -129,8 +129,8 @@ void main() {
           GameType.repair,
           GameType.fillGap,
           GameType.spotError,
-          GameType.translate,
           GameType.order,
+          GameType.translate,
         ],
       );
       for (final question in stored) {

@@ -296,11 +296,12 @@ void main() {
       return result.problems.isEmpty ? null : result.problems.single.message;
     }
 
-    test('a translation question is a recall question at stage 6', () {
+    test('a translation question is a recall question in the final '
+        'round', () {
       final question = questionFromJson(raw());
       expect(question.phase, QuestionPhase.recall);
-      expect(question.stage, LadderStage.six);
-      expect(raw()['stage'], 6);
+      expect(question.stage, LadderStage.consolidation);
+      expect(raw()['stage'], 'consolidation');
       expect(raw()['game'], 'translate');
       expect(GameType.fromJson('translate'), GameType.translate);
       expect(GameType.translate.label, 'Translation');
@@ -351,21 +352,26 @@ void main() {
   });
 
   group('the stage on the ladder', () {
-    test('it sits straight after Spot the error and before '
-        'consolidation', () {
+    test('it is the final round, straight after Sentence ordering at '
+        'stage 6 (Andrew, 5 Dec 2026)', () {
       expect(
         LadderStage.forGame(GameType.spotError, hasOptions: false),
         LadderStage.five,
       );
       expect(
-        LadderStage.forGame(GameType.translate, hasOptions: false),
+        LadderStage.forGame(GameType.order, hasOptions: false),
         LadderStage.six,
+      );
+      expect(
+        LadderStage.forGame(GameType.translate, hasOptions: false),
+        LadderStage.consolidation,
       );
       expect(stageRank(LadderStage.six), stageRank(LadderStage.five) + 1);
       expect(consolidationRank, stageRank(LadderStage.six) + 1);
       expect(retiredRank, consolidationRank + 1);
       expect(LadderStage.fromJson(6), LadderStage.six);
-      expect(LadderStage.six.gameDescription, 'translate');
+      expect(LadderStage.six.gameDescription, 'order or match');
+      expect(LadderStage.consolidation.gameDescription, 'translate');
     });
 
     test('right at Spot the error moves a mistake to the translation '
@@ -397,7 +403,7 @@ void main() {
     test('the Translation card comes after Spot the error among the '
         'mistake cards, and is locked while earlier stages are on show', () {
       expect(HomeGroup.yourMistakes.games.last, GameType.translate);
-      expect(cardFirstStage(GameType.translate), 6);
+      expect(cardFirstStage(GameType.translate), consolidationRank);
 
       final spot = Question(
         id: 'M2-s5',
@@ -422,7 +428,7 @@ void main() {
       expect(ready[GameType.translate]!.lock, CardLock.open);
       expect(ready[GameType.translate]!.open.single.id, 'M1-s6');
       expect(ready[GameType.spotError]!.lock, CardLock.empty);
-      expect(ready[GameType.order]!.lock, CardLock.locked);
+      expect(ready[GameType.order]!.lock, CardLock.empty);
     });
 
     test('a group waits two weeks after Spot the error and two weeks '

@@ -117,8 +117,9 @@ enum GameType {
 ///
 /// One ladder per mistake, recognise before produce:
 /// 1 `choose_correction`, 2 `fill_gap` with options, 3 `repair`,
-/// 4 `fill_gap` typed, 5 `spot_error`, 6 `translate` (straight after Spot
-/// the error, decision G7), then consolidation (`order`, `match`). In JSON
+/// 4 `fill_gap` typed, 5 `spot_error`, 6 `order` and `match`, then the
+/// final round, `translate` (Andrew, 5 Dec 2026: Sentence ordering moved
+/// before Translation). In JSON
 /// `stage` is `1`–`6` or `"consolidation"`.
 enum LadderStage {
   one(1, 'Stage 1'),
@@ -171,8 +172,10 @@ enum LadderStage {
         GameType.fillGap => hasOptions ? two : four,
         GameType.repair => three,
         GameType.spotError => five,
-        GameType.translate => six,
-        GameType.order || GameType.match => consolidation,
+        // Sentence ordering and Matching come straight before
+        // Translation, which is the final round (Andrew, 5 Dec 2026).
+        GameType.order || GameType.match => six,
+        GameType.translate => consolidation,
       };
 
   /// What this stage is played with, for messages: "choose_correction",
@@ -183,8 +186,8 @@ enum LadderStage {
     three => 'repair',
     four => 'fill_gap without options',
     five => 'spot_error',
-    six => 'translate',
-    consolidation => 'order or match',
+    six => 'order or match',
+    consolidation => 'translate',
   };
 }
 

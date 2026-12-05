@@ -118,6 +118,7 @@ class _OrderState extends State<OrderScreen> {
               OptionTile(
                 key: ValueKey('game-word-$i'),
                 label: _words[i],
+                compact: true,
                 state: _checked
                     ? OptionState.dimmed
                     : (_placed.contains(i)

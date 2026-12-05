@@ -348,7 +348,8 @@ void main() {
       expect(await store.ensureWritten(ids), isEmpty);
     });
 
-    test('Matching is made from the pattern pairs the AI gave', () async {
+    test('no Matching round, even when the AI gives pairs (Andrew, 5 Dec '
+        '2026: Matching is out of the group stages for now)', () async {
       final groupId = await addPreviewGroup(database);
       var n = 0;
       String withPair(String request) {
@@ -368,10 +369,8 @@ void main() {
       );
       await store.ensureWritten(await previewItemIds(database, groupId));
       final all = await previewQuestionsForGroup(database, groupId);
-      final match = all.last;
-      expect(match.game, GameType.match);
-      expect(match.pairs, hasLength(5));
-      expect(match.pairs.first.left, startsWith('verbo'));
+      expect(all.where((q) => q.game == GameType.match), isEmpty);
+      expect(all, isNotEmpty);
     });
   });
 

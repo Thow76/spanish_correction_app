@@ -7,7 +7,6 @@
 library;
 
 import '../data/practice_database.dart';
-import '../data/practice_item_question_source.dart';
 import '../data/practice_question_store.dart';
 import '../domain/question.dart';
 import '../domain/question_builder.dart';
@@ -19,39 +18,27 @@ import 'guided_practice.dart';
 /// and so on), so each game comes up in turn. Within one game the mistakes
 /// keep the group's order.
 ///
-/// A Matching round pairs several mistakes, so it is never stored (step
-/// P.8): one is built here from the group's mistakes and put last, when
-/// they give enough pairs ([buildMatchRound]).
+/// Matching is not part of a group's stages (Andrew, 5 Dec 2026: taken
+/// out for now; it may come back as a standalone Free play game), so no
+/// Matching round is built here.
 Future<List<Question>> previewQuestionsForGroup(
   PracticeDatabase database,
   String groupId,
 ) async {
   final items = await GuidedPractice(database).roundItems(groupId);
   final store = PracticeQuestionStore.of(database);
-  if (store.writesWithAi) {
-    // The AI writes the questions (step L.8b): only mistakes it has
+  final stored = <Question>[];
+  for (final item in items) {
+    // With the AI writing the questions (step L.8b), only mistakes it has
     // written are played, so a question built by the old fixed rules never
-    // shows. Matching is made from the pattern pairs it gave.
-    final stored = <Question>[];
-    final pairs = <MatchPair>[];
-    for (final item in items) {
-      if (!await store.hasAiQuestions(item.id)) continue;
-      stored.addAll(await store.questionsOf(item.id));
-      final pair = await store.matchPairOf(item.id);
-      if (pair != null) pairs.add(pair);
-    }
-    return orderForPreview(
-      stored,
-      match: matchRoundFromPairs(pairs, id: 'preview-$groupId-match'),
-    );
+    // shows.
+    if (store.writesWithAi && !await store.hasAiQuestions(item.id)) continue;
+    stored.addAll(await store.questionsOf(item.id));
   }
-  final stored = [
-    for (final item in items) ...await store.questionsOf(item.id),
-  ];
-  final match = buildMatchRound([
-    for (final item in items) item.toQuestionSource(),
-  ], id: 'preview-$groupId-match');
-  return orderForPreview(stored, match: match?.question);
+  return orderForPreview([
+    for (final q in stored)
+      if (q.game != GameType.match) q,
+  ]);
 }
 
 /// A Matching round of the AI's pattern pairs: four or five pairs as the
@@ -141,8 +128,6 @@ String previewStageLabel(LadderStage stage, List<Question> questions) {
   final games = {
     for (final q in questionsAtStage(questions, stage)) q.game.label,
   }.join(', ');
-  final name = stage == LadderStage.consolidation
-      ? 'Ordering and matching'
-      : stage.label;
+  final name = stage == LadderStage.consolidation ? 'Final round' : stage.label;
   return games.isEmpty ? name : '$name · $games';
 }

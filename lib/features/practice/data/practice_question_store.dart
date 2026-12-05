@@ -233,6 +233,9 @@ class PracticeQuestionStore {
                 (row) => OrderingTerm(expression: row.id),
               ]))
             .get();
+    // A question's stage follows from its game, so the stored one is left
+    // out: questions stored before Sentence ordering moved before
+    // Translation (5 Dec 2026) are read at their new stage.
     // The message the mistake came from, for the result after each answer
     // (Andrew, 5 Dec 2026). Added here rather than stored, so questions
     // written before have it too.
@@ -240,13 +243,20 @@ class PracticeQuestionStore {
       _database.practiceItems,
     )..where((row) => row.id.equals(itemId))).getSingleOrNull();
     final context = item?.contextText.trim() ?? '';
-    return [
+    final questions = [
       for (final row in rows)
-        questionFromJson({
-          ...jsonDecode(row.body) as Map<String, dynamic>,
-          if (context.isNotEmpty) 'context': context,
-        }),
+        questionFromJson(
+          {
+            ...jsonDecode(row.body) as Map<String, dynamic>,
+            if (context.isNotEmpty) 'context': context,
+          }..remove('stage'),
+        ),
     ];
+    final order = {for (var i = 0; i < questions.length; i++) questions[i]: i};
+    return questions..sort((a, b) {
+      final byStage = stageRank(a.stage).compareTo(stageRank(b.stage));
+      return byStage != 0 ? byStage : order[a]!.compareTo(order[b]!);
+    });
   }
 
   Future<int> _store(PracticeItem item) async {

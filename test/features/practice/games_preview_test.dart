@@ -48,7 +48,6 @@ void main() {
         GameType.fillGap,
         GameType.spotError,
         GameType.order,
-        GameType.match,
       ]),
     );
     // Within one game the mistakes keep the group's order.
@@ -59,13 +58,12 @@ void main() {
     expect(choose, ['P1', 'P2', 'P3', 'P4', 'P5']);
   });
 
-  test('a Matching round from the group comes last', () async {
+  test('no Matching round: Matching is out of the group stages for now '
+      '(Andrew, 5 Dec 2026)', () async {
     final groupId = await addPreviewGroup(database);
     final questions = await previewQuestionsForGroup(database, groupId);
 
-    expect(questions.last.game, GameType.match);
-    expect(questions.where((q) => q.game == GameType.match), hasLength(1));
-    expect(questions.last.pairs, hasLength(4));
+    expect(questions.where((q) => q.game == GameType.match), isEmpty);
   });
 
   test('gathering the questions changes nothing', () async {
@@ -122,8 +120,8 @@ void main() {
       final repair = questionsAtStage(all, LadderStage.three);
       expect(repair.every((q) => q.game == GameType.repair), isTrue);
 
-      final last = questionsAtStage(all, LadderStage.consolidation);
-      expect({for (final q in last) q.game}, {GameType.order, GameType.match});
+      final ordering = questionsAtStage(all, LadderStage.six);
+      expect({for (final q in ordering) q.game}, {GameType.order});
     });
 
     test('the stages on offer are those with questions, in ladder '
@@ -132,7 +130,7 @@ void main() {
       final all = await previewQuestionsForGroup(database, groupId);
       final stages = stagesInPreview(all);
       expect(stages.first, LadderStage.one);
-      expect(stages.last, LadderStage.consolidation);
+      expect(stages.last, LadderStage.six);
       expect([
         for (final s in stages) stageRank(s),
       ], [for (final s in stages) stageRank(s)]..sort());
@@ -141,9 +139,10 @@ void main() {
         'Stage 1 · Choose a correction',
       );
       expect(
-        previewStageLabel(LadderStage.consolidation, all),
-        startsWith('Ordering and matching · '),
+        previewStageLabel(LadderStage.six, all),
+        'Stage 6 · Sentence ordering',
       );
+      expect(previewStageLabel(LadderStage.consolidation, all), 'Final round');
     });
   });
 }
