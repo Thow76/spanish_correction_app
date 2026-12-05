@@ -86,8 +86,11 @@ class CorrectionsScreen extends StatelessWidget {
                   corrections: response.corrections,
                   rangeSelector: (item) => (item.startIndex, item.endIndex),
                   phraseSelector: (item) => item.originalPhrase,
-                  onTapCorrection: (item) =>
-                      _showCorrectionSheet(context, item),
+                  onTapCorrection: (item) => showFeedbackPointSheet(
+                    context,
+                    item,
+                    onSave: onSaveCorrection,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 if (response.hasCorrections)
@@ -103,20 +106,27 @@ class CorrectionsScreen extends StatelessWidget {
                     // slice match and drop any highlight that does not
                     // validate (never a wrong span).
                     requireExactRange: true,
-                    onTapCorrection: (item) =>
-                        _showCorrectionSheet(context, item),
+                    onTapCorrection: (item) => showFeedbackPointSheet(
+                      context,
+                      item,
+                      onSave: onSaveCorrection,
+                    ),
                   )
                 else
                   const _NothingToSuggestPanel(),
                 if (response.hasCorrections)
                   for (final group in FeedbackGroup.values) ...[
                     const SizedBox(height: AppSpacing.lg),
-                    _GroupSection(
+                    FeedbackGroupSection(
                       group: group,
                       items: response.corrections
                           .where((item) => item.category.group == group)
                           .toList(),
-                      onTapItem: (item) => _showCorrectionSheet(context, item),
+                      onTapItem: (item) => showFeedbackPointSheet(
+                        context,
+                        item,
+                        onSave: onSaveCorrection,
+                      ),
                     ),
                   ],
                 if (response.notes.isNotEmpty) ...[
@@ -147,92 +157,101 @@ class CorrectionsScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _showCorrectionSheet(BuildContext context, CorrectionItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final mediaQuery = MediaQuery.of(sheetContext);
-        final sheetHeight = mediaQuery.size.height - mediaQuery.padding.top;
+/// Opens the sheet for one point, as the results screen does when a
+/// highlighted phrase or a point row is tapped (decision C5): the suggested
+/// words, the group and category, the one-line reason, and "Save for Later"
+/// as the only action. History's chat cards open the same sheet (build step
+/// 4.3).
+void showFeedbackPointSheet(
+  BuildContext context,
+  CorrectionItem item, {
+  required ValueChanged<CorrectionItem> onSave,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final mediaQuery = MediaQuery.of(sheetContext);
+      final sheetHeight = mediaQuery.size.height - mediaQuery.padding.top;
 
-        return SizedBox(
-          height: sheetHeight,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    icon: const Icon(Icons.close, color: AppColors.textPrimary),
+      return SizedBox(
+        height: sheetHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                children: [
+                  Text(
+                    item.correctedPhrase,
+                    style: TextStyle(
+                      color: item.category.color,
+                      fontFamily: 'Sora',
+                      fontSize: 28,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                  children: [
-                    Text(
-                      item.correctedPhrase,
-                      style: TextStyle(
-                        color: item.category.color,
-                        fontFamily: 'Sora',
-                        fontSize: 28,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        _GroupPill(group: item.category.group),
-                        _CategoryPill(item: item),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      item.shortExplanation,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 15,
-                        height: 24 / 15,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  16,
-                  24,
-                  24 + mediaQuery.padding.bottom,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      onSaveCorrection(item);
-                    },
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: const Text('Save for Later'),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      _GroupPill(group: item.category.group),
+                      _CategoryPill(item: item),
+                    ],
                   ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    item.shortExplanation,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 15,
+                      height: 24 / 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                16,
+                24,
+                24 + mediaQuery.padding.bottom,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    onSave(item);
+                  },
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Save for Later'),
                 ),
               ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _TextPanel extends StatelessWidget {
@@ -409,11 +428,12 @@ class TapGestureRecognizerFactory {
 /// "None": for spoken text that tells the learner no clear mistake was
 /// found, and a typed text with Issues only says the second step had nothing
 /// to add.
-class _GroupSection extends StatelessWidget {
-  const _GroupSection({
+class FeedbackGroupSection extends StatelessWidget {
+  const FeedbackGroupSection({
     required this.group,
     required this.items,
     required this.onTapItem,
+    super.key,
   });
 
   final FeedbackGroup group;
