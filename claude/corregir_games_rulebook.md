@@ -1,0 +1,97 @@
+# Corregir games rulebook
+
+**This file is the only authority for how the games in Corregir's Learn tab work.** Written 5 Dec 2026 at Andrew's request. Nothing in old code, the games repo, the ChatGPT games prompt, the handover note, the decision log or the brief overrides it. Where any of them says something different, this file wins. Where this file says nothing, or a point is listed under "Open questions" at the end, **do not decide it: ask Andrew** and leave the point unbuilt until he answers. Do not fill a gap with a "reading", a default or a proposal.
+
+Changing this file: only from Andrew's own words, in a pull request that quotes them and the date. Every build step, prompt and screen for the games must be checked against it, and a pull request description must name any rule here it touches.
+
+## Where these rules come from
+
+There is no single outline document in the Spanish Companion Games repo (`Thow76/spanish_companion_games`): its only written notes are the README (the stage ladder, the sentence ordering window, the matching check). The "Spanish Games Build Plan", "UI spec" and "Next Stage Notes" its pull requests mention were never committed to that repo. The rules below are therefore gathered, keeping Andrew's wording as close as possible, from:
+
+1. **The ChatGPT "Spanish Practice Games" prompt**, Andrew's own text (`claude/spanish_practice_games_prompt.md`): the GAMES, Options, QUESTION PRESENTATION, CHECKING, FEEDBACK, FOCUS AND HINT and STYLE parts. The sheet, session-building, Key Language, vocabulary summary and export parts do not apply in the app.
+2. **The games repo README** (stage ladder, ordering window, matching check), as built and merged by Andrew.
+3. **Andrew's own words in the handover** (`claude/spanish_games_handover_to_corregir.md`, section 2, the lines marked "Andrew" only; the lines marked "Proposal" are not rules).
+4. **Andrew's decisions G6, G6a and G7** in `claude/corregir_decision_log.md`, only where they are his words or his choice on a card (not "Claude's reading").
+5. **Andrew's decisions of 5 Dec 2026**, which win wherever they differ from 1 to 4. They are marked **(5 Dec)** below.
+
+## 1. What the games are for
+
+The games take a set of Andrew's own corrections **through a series of stages, to solidify and consolidate the learning**. The same mistakes go through every stage together. A stage is not a chance to try different questions or new material.
+
+## 2. Where the questions come from (5 Dec)
+
+- **ChatGPT (an AI call) writes the questions**, as in the original games.
+- **Fixed rules in the code decide only how much of the sentence is shown** (ChatGPT used to cut phrases off at odd points, losing context) **and which words are marked**. Today the code shows the whole sentence up to 15 words, otherwise 6 words either side of the change, cut at a sentence end; and Sentence ordering shuffles only a window of 8 words around the corrected words, with the words before and after fixed (games README).
+- **Every stage uses his own sentence, for the same mistakes. No new or invented example sentences anywhere** (both Fill the gap stages, Spot the error and Sentence ordering included). This replaces the original prompt's "use a new sentence on the same pattern, labelled (new example)", and anything in the companion repo, the brief or old code that says otherwise. The AI never rewrites his sentence.
+
+## 3. The stages, in order
+
+A mistake climbs one stage at a time. **A round plays one stage at a time** (5 Dec): the group's current stage only.
+
+| Stage | Game | What he sees |
+| --- | --- | --- |
+| 1 | Choose a correction | His sentence, the problem words in bold, three or four options |
+| 2 | Fill the gap with options | His corrected sentence with a gap where the mistake was, three or four options |
+| 3 | Repair | His sentence, the problem words in bold, a focus line; he types the correction |
+| 4 | Fill the gap, typed | His corrected sentence with the gap; he types the answer (base verb in brackets for a verb form) |
+| 5 | Spot the error | His sentence with nothing marked; he says whether it is correct and fixes it if not |
+| 6 | Translation (5 Dec: stays the sixth stage, with its wait as built, for now) | The English version with the mistake's part highlighted; he recalls the corrected Spanish |
+| Final round | Sentence ordering and Matching | His corrected sentence shuffled; short pattern pairs |
+
+After the final round is passed, the mistake is retired.
+
+### The games, in the original's words (adjusted only by 5 Dec)
+
+- **Showing his wording.** Show his original wording with the specific problem word(s) in bold. For an omitted word, bold the surrounding words and say in the instruction that a word is missing; do not use a blank.
+- **Choose a correction.** Three or four replacements for the bold part, exactly one of them right. Do not include his unchanged original as an option. For a missing word, offer full replacement phrases.
+- **Repair.** He types the corrected version of the bold part or the whole sentence.
+- **Fill the gap.** The sentence with ___ and three or four options, exactly one of them right (stage 2); or typed for verb forms (stage 4).
+- **Spot the error.** A sentence that may or may not contain the mistake, with nothing highlighted. He says whether it is correct and fixes it if not. Make roughly a third of these correct sentences (**to review later: Andrew is not sure about this rule**; build it as the original has it until he says otherwise).
+- **Sentence ordering.** The sentence with its words shuffled; do not display the ordered answer before he replies.
+- **Matching.** Four or five short pattern-level pairs (for example verb to preposition, phrase to its meaning), shuffled. Use matching only when at least four suitable items are available. Each pair counts as a separate item.
+- **Options (Choose a correction and Fill the gap).** Exactly one option is right. Every other option must be clearly wrong in that sentence (wrong form, preposition, article or agreement). Never use a synonym or another acceptable wording as a wrong option. If two wordings would both be right, use one in the options and leave the other out.
+- **Translation (G7).** Only the highlighted part is marked, against the saved correction. No alternative versions: the game is recalling the original correction, not offering an alternative version ("avoid endlessly litigating the same phrase").
+
+## 4. How each question is presented
+
+- "Question X of N", a label "Grammar error · <plain-English category>" or "Language note · <plain-English category>", a short concrete instruction, then the Spanish.
+- Understandable labels such as Prepositions, Verb forms, Articles and agreement, Missing word, Word choice or Sentence structure. No jargon and no label that reveals the required construction: never put the answer pattern above the question. Explain the pattern only after the answer.
+- No answers revealed before he replies.
+- **Focus and hint** (stages 1 and 3). Written as a tutor would say them out loud: plain, everyday English, short, pointing at the words in his sentence. Focus: 6 words at most, saying what to look at, not the rule. Hint: one short question or sentence, 12 words at most, that nudges without giving the answer. The only grammar words allowed are masculine, feminine, singular, plural, past, present and subjunctive. Never the answer, the corrected words or an option in either. If a plain hint cannot be written, leave it empty.
+- **Repair:** the focus line above the question; the hint once, after a wrong first try, then he tries again. **A right answer after the hint counts as not passed** (5 Dec, as the original; Andrew reviews this after using it).
+- Plain UK English instructions and feedback, Spanish for exercise phrases and answers. No emoji, praise, long explanations or technical labels.
+
+## 5. How answers are checked (5 Dec)
+
+**Only the highlighted (bold) part is checked, and strictly: capitals, spaces, punctuation and accents all count.** The surrounding text does not matter. This replaces the original's "trim spaces, ignore case and final punctuation" and its "accept every grammatically correct alternative".
+
+## 6. What he sees after each answer (5 Dec)
+
+On the result itself, not behind a link:
+
+- **Correct** or **Not quite**;
+- **the corrected sentence**;
+- **the rule** (the pattern, briefly) and its meaning in English;
+- **the full paragraph or message the mistake came from**, for context ("errors can feel disembodied"). Mistakes imported from the old Test Review sheet only have the phrase, so for them this is left out;
+- for a wrong answer, what he wrote, with the correction.
+
+## 7. Groups and progress
+
+- **Two modes, Free and Guided** (handover). **Free is practice only**: nothing played in Free changes a mistake's stage (G6).
+- **Guided groups**: "you select a group of errors which can be handpicked or grouped by type / subtype". Sizes 5, 10 or 15 are **the most a group holds**, always offered; a group holds whichever is smaller, the chosen size or the number waiting; above 15 the app suggests a split (two groups for 16 to 30, more above) (handover, G6a).
+- **A group is chosen once and goes through every stage together, and passes as a whole** (5 Dec): "you need to complete all the answers in that group successfully"; 9 of 10 does not move on until the last one is right. **There is no "one kind for stages 1 to 3, mixed from stage 4" default**; the learner's choice of one kind or mixed is made once when the group is made (5 Dec).
+- After an unsuccessful finish he can **try again straight away, with only the ones he got wrong** (handover).
+- **Three wrong answers in a row** (the first round and two retries): a dialogue asks whether to move the mistake into a revision group so the group can proceed. **If he says no, it stays in the group** (5 Dec).
+- **Revision group**: at the same stage (it does not drop back a stage); playable once 5 have built up there (G6).
+- **Spaced stages**: after a group passes, its next stage opens after 1 day, 2 days, 4 days, a week and two weeks (the numbers sit in one place in the code), with a notification (G6). One reminder a day at a time he sets, 6 pm to start, only on days a group opens (G12).
+
+## Open questions (not covered by Andrew's rules: ask, do not guess)
+
+These are real gaps found on 5 Dec 2026. Until Andrew answers one, leave it as it is built and do not change it.
+
+1. **Choose a correction second try.** The original prompt gives every stage 1 and 3 question a hint and a second try after a wrong first try; the web games and the Corregir build give the hint and second try only in Repair. Which?
+2. **What a wrong answer does to a mistake's stage in Guided.** The old sheet's ladder dropped a mistake back one stage and locked the stage it failed. Andrew's group rules (retry only the wrong ones, revision group at the same stage) never say a mistake drops back. Does the drop-back still apply anywhere?
+3. **Matching with fewer than four pairs.** The original says use Matching only with at least four suitable items. When a group gives fewer, is the final round Sentence ordering alone, or does it wait for more?
+4. **Spot the error's "already correct" sentences.** With his own sentence only, an "already correct" question shows his corrected sentence. Is that what he wants, or should every Spot the error show his mistake? (Already flagged to review later.)
+5. **Translation for mistakes with no English version.** The rule says such a mistake gets no translation question. Does it then skip stage 6 and go straight to the final round with its group?
+6. **Hint for Repair with no hint written.** The original says leave it empty and the app has its own fallback; the fallback wording has never been agreed.
