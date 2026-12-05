@@ -35,7 +35,8 @@ class GameOutcome {
   /// Whether the answer was right.
   final bool correct;
 
-  /// Repair only: right on the second try, after the hint.
+  /// Right after the hint: Repair and Fill the gap typed on the second
+  /// try, Spot the error after asking for it.
   final bool hinted;
 
   /// What the learner answered, as they gave it.
