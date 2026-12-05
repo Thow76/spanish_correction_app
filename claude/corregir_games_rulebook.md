@@ -100,6 +100,8 @@ On the result itself, not behind a link:
 ## Open questions (not covered by Andrew's rules: ask, do not guess)
 
 1. **The list of points that get a translation hint.** Proposed to Andrew on 5 Dec 2026, not yet confirmed: gender agreement (masculine and feminine), the subjunctive, formal and informal "you", ser and estar, por and para, and which past tense (preterite or imperfect). The question-writing AI call would pick the matching item for each mistake. Until Andrew confirms or changes the list, build only his own two examples (masculine and feminine, the subjunctive).
+2. **Very long sentences.** The games fix (pull request 241) cuts a sentence of more than 40 words at a comma. Andrew's rule is the whole sentence; whether a cut is allowed for very long sentences is not his yet. Pending his confirmation.
+3. **When Spot the error's context buttons appear.** Pull request 241 shows them only after "It needs fixing", so the message does not give the answer away. Andrew's rule says the games without options get the buttons, but not when. Pending his confirmation.
 
 Every other gap found on 5 Dec 2026 was answered by Andrew and is written in above. Anything new that the rules above do not cover goes here, and is asked of Andrew, never guessed.
 
