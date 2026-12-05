@@ -181,8 +181,11 @@ class GuidedPractice {
   /// Makes the suggested Guided group or groups for [count] mistakes at
   /// [stage], and stores them.
   ///
-  /// [count] is 5, 10 or 15 for one group. A larger count is split evenly
-  /// into as many groups as are needed at 15 each ([suggestedSplit]).
+  /// [count] is 5, 10 or 15 for one group: the most it holds. When fewer
+  /// mistakes are waiting, the group holds all of them ([groupSizeHeld]);
+  /// when more are waiting, the rest stay waiting. A count above 15 is the
+  /// "All N" choice: that many mistakes split evenly into as many groups as
+  /// are needed at 15 each ([suggestedSplit]).
   ///
   /// [oneKind] is the learner's choice between a group of one kind (true)
   /// and a mixed group (false). Left out, it starts as the stage suggests:
@@ -192,8 +195,8 @@ class GuidedPractice {
   /// it mixes that category's subcategories.
   ///
   /// The oldest waiting mistakes are taken first. Throws
-  /// [GuidedPracticeRefused] when the count is not allowed or there are not
-  /// enough waiting mistakes.
+  /// [GuidedPracticeRefused] when the count is not allowed, when no mistakes
+  /// are waiting, or, for a count above 15, when fewer are waiting.
   Future<List<PracticeGroup>> makeSuggestedGroups({
     required String language,
     required int stage,
@@ -213,7 +216,7 @@ class GuidedPractice {
         'A mixed group cannot be made from a single subcategory.',
       );
     }
-    _checkCount(count);
+    _checkChosenCount(count);
     return database.transaction(() async {
       final waiting = await waitingMistakes(
         language: language,
@@ -221,22 +224,30 @@ class GuidedPractice {
         category: category,
         subcategory: subcategory,
       );
-      if (waiting.length < count) {
+      if (waiting.isEmpty) {
+        throw const GuidedPracticeRefused(
+          'There are no mistakes here yet, so no group can be made.',
+        );
+      }
+      if (count > largestGuidedGroup && waiting.length < count) {
         throw GuidedPracticeRefused(
           'Only ${waiting.length} mistakes are waiting; $count were asked '
           'for.',
         );
       }
+      final size = count > largestGuidedGroup
+          ? count
+          : groupSizeHeld(count, waiting.length);
       final List<PracticeItem> picked;
       if (asOneKind) {
-        picked = waiting.take(count).toList();
+        picked = waiting.take(size).toList();
       } else {
         final piles = <String, List<PracticeItem>>{};
         for (final item in waiting) {
           final kind = '${item.category}/${item.subcategory?.storedValue}';
           piles.putIfAbsent(kind, () => []).add(item);
         }
-        picked = pickAcrossKinds(piles.values.toList(), count);
+        picked = pickAcrossKinds(piles.values.toList(), size);
       }
       return _storeGroups(
         language: language,
@@ -252,7 +263,7 @@ class GuidedPractice {
   /// Makes a Guided group from the mistakes the learner picked by hand,
   /// kept exactly as picked and in the order picked, and stores it.
   ///
-  /// 5, 10 or 15 mistakes make one group. More than 15 are split evenly
+  /// Any number from 1 to 15 makes one group. More than 15 are split evenly
   /// ([suggestedSplit]), in the order picked.
   ///
   /// Throws [GuidedPracticeRefused] when the count is not allowed, when a
@@ -614,12 +625,22 @@ class GuidedPractice {
   // Inside
   // ---------------------------------------------------------------------
 
+  /// A hand-picked group: any number from 1 up.
   void _checkCount(int count) {
     if (canMakeGroupsFrom(count)) return;
+    throw const GuidedPracticeRefused(
+      'No mistakes were picked, so no group can be made.',
+    );
+  }
+
+  /// A suggested group: one of 5, 10 or 15 (the most the group holds), or
+  /// more than 15 for the "All N" choice.
+  void _checkChosenCount(int count) {
+    if (isGuidedGroupSize(count) || count > largestGuidedGroup) return;
     throw GuidedPracticeRefused(
-      'A Guided group holds ${guidedGroupSizes.join(', ')} mistakes, or '
-      'more than $largestGuidedGroup split into several groups; $count '
-      'were asked for.',
+      'A Guided group is chosen at ${guidedGroupSizes.join(', ')} (the most '
+      'it holds), or as all of more than $largestGuidedGroup waiting '
+      'mistakes split into several groups; $count were asked for.',
     );
   }
 
