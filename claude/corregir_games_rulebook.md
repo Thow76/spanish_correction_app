@@ -34,7 +34,7 @@ A mistake climbs one stage at a time. **A round plays one stage at a time** (5 D
 | 2 | Fill the gap with options | His corrected sentence with a gap where the mistake was, three or four options |
 | 3 | Repair | His sentence, the problem words in bold, a focus line; he types the correction |
 | 4 | Fill the gap, typed | His corrected sentence with the gap; he types the answer (base verb in brackets for a verb form) |
-| 5 | Spot the error | His sentence with nothing marked; he says whether it is correct and fixes it if not |
+| 5 | Spot the error | His own sentence with the same mistake, nothing marked; he finds and fixes it, and can ask for a hint |
 | 6 | Translation (5 Dec: stays the sixth stage, with its wait as built, for now) | The English version with the mistake's part highlighted; he recalls the corrected Spanish |
 | Final round | Sentence ordering and Matching | His corrected sentence shuffled; short pattern pairs |
 
@@ -46,7 +46,7 @@ After the final round is passed, the mistake is retired.
 - **Choose a correction.** Three or four replacements for the bold part, exactly one of them right. Do not include his unchanged original as an option. For a missing word, offer full replacement phrases.
 - **Repair.** He types the corrected version of the bold part or the whole sentence.
 - **Fill the gap.** The sentence with ___ and three or four options, exactly one of them right (stage 2); or typed for verb forms (stage 4).
-- **Spot the error.** A sentence that may or may not contain the mistake, with nothing highlighted. He says whether it is correct and fixes it if not. Make roughly a third of these correct sentences (**to review later: Andrew is not sure about this rule**; build it as the original has it until he says otherwise).
+- **Spot the error.** Another go at the same mistakes: his own sentence with the error in it, nothing highlighted. He finds the error and fixes it. Because the error is not shown, **he can ask for a hint here** (Andrew, 5 Dec 2026: "it should be an iteration of the other of the errors… this would be one that has a hint, because if the error is not highlighted or not shown, then they maybe can ask for a hint at that point"). The original's "make roughly a third of these correct sentences" is on hold: see open question 1.
 - **Sentence ordering.** The sentence with its words shuffled; do not display the ordered answer before he replies.
 - **Matching.** Four or five short pattern-level pairs (for example verb to preposition, phrase to its meaning), shuffled. Use matching only when at least four suitable items are available. Each pair counts as a separate item. **With fewer than four genuine pairs there is no Matching** (Andrew, 5 Dec 2026: "Matching should only take place when there are 4 pairs. There's no point in shoehorning exercises into matching."). Never pad a round with weak or made-up pairs.
 - **Options (Choose a correction and Fill the gap).** Exactly one option is right. Every other option must be clearly wrong in that sentence (wrong form, preposition, article or agreement). Never use a synonym or another acceptable wording as a wrong option. If two wordings would both be right, use one in the options and leave the other out.
@@ -91,6 +91,6 @@ On the result itself, not behind a link:
 
 These are real gaps found on 5 Dec 2026. Until Andrew answers one, leave it as it is built and do not change it.
 
-1. **Spot the error's "already correct" sentences.** With his own sentence only, an "already correct" question shows his corrected sentence. Is that what he wants, or should every Spot the error show his mistake? (Already flagged to review later.)
+1. **Spot the error's "about one in three already correct" rule.** Does Andrew's 5 Dec description of Spot the error (his sentence with the error, a hint on request) replace it, so every question shows his mistake? Asked; until he answers, leave it as built.
 2. **Translation for mistakes with no English version.** The rule says such a mistake gets no translation question. Does it then skip stage 6 and go straight to the final round with its group?
 3. **Hint for Repair with no hint written.** The original says leave it empty and the app has its own fallback; the fallback wording has never been agreed.
