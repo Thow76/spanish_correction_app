@@ -10,6 +10,7 @@ import '../../practice/application/practice_reminders.dart';
 import '../../practice/application/test_review_first_import.dart';
 import '../../practice/data/practice_database.dart';
 import '../../practice/domain/guided_rules.dart';
+import 'games/games_preview_screen.dart';
 import 'make_group_screen.dart';
 import 'widgets/game_tile.dart';
 
@@ -19,8 +20,7 @@ typedef PlayGroup = void Function(BuildContext context, PracticeGroup group);
 /// Opens Free play.
 typedef OpenFreePlay = void Function(BuildContext context);
 
-/// What a tap on a group or on Free play says while the game screens are
-/// not built yet (steps L.3, L.4 and L.5).
+/// What a tap on Free play says while it is not built yet (step L.5).
 const String playingComesLaterMessage =
     'Playing arrives in a coming step of the build. For now you can see '
     'your groups here and make new ones.';
@@ -127,8 +127,18 @@ class _LearnScreenState extends State<LearnScreen> {
 
   void _playGroup(PracticeGroup group) {
     final play = widget.onPlayGroup;
+    final database = widget.database;
     if (play != null) {
       play(context, group);
+    } else if (database != null) {
+      // Until step L.4 builds the round, a tap opens the games preview
+      // for the group, one stage at a time.
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) =>
+              GamesPreviewScreen(database: database, groupId: group.id),
+        ),
+      );
     } else {
       _sayPlayingComesLater();
     }

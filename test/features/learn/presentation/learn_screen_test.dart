@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spanish_correction_app/core/enums/language.dart';
+import 'package:spanish_correction_app/features/learn/presentation/games/games_preview_screen.dart';
 import 'package:spanish_correction_app/features/learn/presentation/learn_screen.dart';
 import 'package:spanish_correction_app/features/learn/presentation/make_group_screen.dart';
 import 'package:spanish_correction_app/features/practice/application/guided_practice.dart';
@@ -207,9 +208,8 @@ void main() {
     expect(find.text('3 of 5 · not ready yet'), findsOneWidget);
   });
 
-  testWidgets('tapping a group or Free play says playing comes later', (
-    tester,
-  ) async {
+  testWidgets('tapping a group opens the games preview on it; Free play '
+      'says it comes later', (tester) async {
     late PracticeGroup group;
     await tester.runAsync(() async {
       await addMistakes('a', 5);
@@ -217,13 +217,17 @@ void main() {
     });
     await open(tester);
 
-    await tester.tap(find.byKey(ValueKey('learn-group-${group.id}')));
+    await tester.tap(find.byKey(const ValueKey('learn-free-play')));
     await tester.pump();
     expect(find.text(playingComesLaterMessage), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('learn-free-play')));
-    await tester.pump();
-    expect(find.text(playingComesLaterMessage), findsWidgets);
+    await tester.tap(find.byKey(ValueKey('learn-group-${group.id}')));
+    await settle(tester);
+    expect(find.byType(GamesPreviewScreen), findsOneWidget);
+    final preview = tester.widget<GamesPreviewScreen>(
+      find.byType(GamesPreviewScreen),
+    );
+    expect(preview.groupId, group.id);
   });
 
   testWidgets('a group made from Make a group appears on return, and the '
