@@ -2,6 +2,8 @@
 
 Saved 27 Nov 2026 as Andrew pasted it into the Corregir project, alongside `spanish_companion_1.0_prompt.md`. This is the prompt behind his ChatGPT "Spanish Practice Games" task. It is kept here for reference only: no build step uses it, and it is not a decision. Decisions stay in `corregir_decision_log.md`.
 
+From 5 Dec 2026 the games rules taken from this prompt live in `claude/corregir_games_rulebook.md`, with Andrew's later decisions on top; that rulebook is the only authority, and where this prompt differs (for example its "new sentence on the same pattern" in Phase 2, or its lenient checking), the rulebook wins.
+
 The text below is verbatim, with nothing corrected. It still tells the model to write the Test 1, Resit and Recall columns (D to J) of Test Review, while the companion prompt says the sheet's script now owns those columns (history only) and moves items along the Stage ladder.
 
 ---

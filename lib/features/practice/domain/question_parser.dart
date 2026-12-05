@@ -289,6 +289,7 @@ Question questionFromJson(Object? raw) {
     meaning: _optionalText(raw['meaning']),
     focus: _optionalText(raw['focus']),
     hint: _optionalText(raw['hint']),
+    context: _optionalText(raw['context']),
     stage: stage,
     item: item,
     unlocksAfter: unlocksAfter,

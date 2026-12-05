@@ -178,6 +178,7 @@ class _MatchState extends State<MatchScreen> {
           GameResult(
             correct: _wrongTries.isEmpty,
             answer: correctAnswerText(q),
+            question: q,
           ),
       ],
     );

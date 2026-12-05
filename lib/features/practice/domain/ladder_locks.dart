@@ -96,8 +96,8 @@ int cardFirstStage(GameType game) => switch (game) {
   GameType.fillGap => 2,
   GameType.repair => 3,
   GameType.spotError => 5,
-  GameType.translate => 6,
-  GameType.order || GameType.match => consolidationRank,
+  GameType.order || GameType.match => 6,
+  GameType.translate => consolidationRank,
 };
 
 /// Whether [question] is held back now. [fileIds]: every question id in

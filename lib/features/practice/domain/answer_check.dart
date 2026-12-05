@@ -97,8 +97,28 @@ bool checkSpotError(
 /// punctuation, accents must match. Only the marked part is asked for and
 /// only the saved correction is right; another way of saying the same
 /// thing is not accepted, and no AI is asked.
-bool checkTranslation(Question question, String typed) =>
-    isAcceptedAnswer(typed, question.answers);
+///
+/// He may translate only the highlighted part or the whole sentence
+/// (Andrew, 5 Dec 2026): a longer answer is right when it holds the saved
+/// correction, exactly as saved, as whole words. Only the highlighted part
+/// is checked; the rest of the sentence is not.
+bool checkTranslation(Question question, String typed) {
+  if (isAcceptedAnswer(typed, question.answers)) return true;
+  for (final answer in question.answers) {
+    final a = answer.trim().replaceAll(RegExp(r'[.!?]+$'), '');
+    // A one-letter answer ("a") is found in almost any sentence, so it
+    // must be typed on its own.
+    if (a.replaceAll(RegExp(r'[^\p{L}]', unicode: true), '').length < 2) {
+      continue;
+    }
+    final pattern = RegExp(
+      '(^|[^\\p{L}])${RegExp.escape(a)}(\$|[^\\p{L}])',
+      unicode: true,
+    );
+    if (pattern.hasMatch(typed)) return true;
+  }
+  return false;
+}
 
 /// Matching: true if [left] and [right] form one of the question's pairs.
 bool isMatchingPair(Question question, String left, String right) {

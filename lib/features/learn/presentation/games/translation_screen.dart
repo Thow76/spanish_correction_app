@@ -9,6 +9,11 @@ import 'game_frame.dart';
 /// one part highlighted, and a field for the Spanish of that part. Only
 /// the saved correction is right; it is marked with step P.1's answer
 /// checking (`checkTranslation`), with no AI.
+///
+/// Only the English sentence that holds the highlighted part is shown,
+/// never a whole long message, and he may translate just the highlighted
+/// part or the whole sentence; only the highlighted part is checked
+/// (Andrew, 5 Dec 2026).
 class TranslationScreen extends GameScreen {
   const TranslationScreen({
     required super.question,
@@ -64,20 +69,25 @@ class _TranslationState extends State<TranslationScreen> {
       children: [
         PromptCard(
           label: 'In English',
-          child: MarkedSentence(runs: q.promptRuns),
+          child: MarkedSentence(runs: sentenceAroundMarks(q.promptRuns)),
         ),
+        if (!_checked) MoreContext(question: q),
         GameAnswerField(
           controller: _controller,
           state: !_checked
               ? AnswerFieldState.editing
               : (_correct ? AnswerFieldState.correct : AnswerFieldState.wrong),
-          label: 'In Spanish',
+          label: 'In Spanish: the highlighted words, or the whole sentence',
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _check(),
           semanticLabel: 'The Spanish for the highlighted words',
         ),
         if (_checked)
-          GameResult(correct: _correct, answer: correctAnswerText(q)),
+          GameResult(
+            correct: _correct,
+            answer: correctAnswerText(q),
+            question: q,
+          ),
       ],
     );
   }
