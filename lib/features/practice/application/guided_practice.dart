@@ -11,8 +11,9 @@
 /// - stores every answer as an attempt, in a group or in Free play;
 /// - applies a finished round to its group: a pass moves every mistake up
 ///   a stage and stores when the next stage opens; misses leave a retry
-///   holding only the missed ones; a mistake still wrong after two retries
-///   moves to the revision group for its stage;
+///   holding only the missed ones; a mistake wrong three times in a row
+///   is offered a move to the revision group for its stage, and moves only
+///   if the learner says yes ([moveToRevision]);
 /// - answers the questions the Learn screens will ask: which groups are
 ///   open, when the next one opens, and how each stage's revision group
 ///   stands.
@@ -100,7 +101,7 @@ enum GuidedRoundOutcome {
   retry,
 
   /// Every mistake left for the revision group, so the group has nothing
-  /// more to play.
+  /// more to play. Only [GuidedPractice.moveToRevision] can empty a group.
   emptied,
 }
 
@@ -110,7 +111,8 @@ class GuidedRoundResult {
     required this.outcome,
     required this.group,
     required this.missedItemIds,
-    required this.movedToRevisionItemIds,
+    this.readyToMoveItemIds = const [],
+    this.movedToRevisionItemIds = const [],
   });
 
   final GuidedRoundOutcome outcome;
@@ -121,7 +123,15 @@ class GuidedRoundResult {
   /// The mistakes the retry holds, in the group's order.
   final List<String> missedItemIds;
 
-  /// The mistakes moved to the revision group by this round.
+  /// The mistakes wrong three times in a row in this round, which the
+  /// learner is to be asked about: "move this into a revision group so the
+  /// group can proceed?" (G14; step L.4 asks). Each is still in
+  /// [missedItemIds]; nothing has moved.
+  final List<String> readyToMoveItemIds;
+
+  /// The mistakes moved to the revision group, by [GuidedPractice
+  /// .moveToRevision] after the learner said yes. Always empty for a
+  /// finished round.
   final List<String> movedToRevisionItemIds;
 
   /// When the group's next stage opens, after a pass; none otherwise, and
@@ -188,9 +198,8 @@ class GuidedPractice {
   /// are needed at 15 each ([suggestedSplit]).
   ///
   /// [oneKind] is the learner's choice between a group of one kind (true)
-  /// and a mixed group (false). Left out, it starts as the stage suggests:
-  /// one kind for stages 1 to 3, mixed from stage 4 ([startsAsOneKind]).
-  /// A group of one kind needs a [category] or a [subcategory]. A mixed
+  /// and a mixed group (false), made once: the group keeps it through every
+  /// stage (G14). A group of one kind needs a [category] or a [subcategory]. A mixed
   /// group takes one mistake from each kind in turn; given a [category],
   /// it mixes that category's subcategories.
   ///
@@ -201,11 +210,11 @@ class GuidedPractice {
     required String language,
     required int stage,
     required int count,
-    bool? oneKind,
+    required bool oneKind,
     String? category,
     PracticeSubcategory? subcategory,
   }) {
-    final asOneKind = oneKind ?? startsAsOneKind(stage);
+    final asOneKind = oneKind;
     if (asOneKind && category == null && subcategory == null) {
       throw const GuidedPracticeRefused(
         'A group of one kind needs a category or a subcategory.',
@@ -419,10 +428,11 @@ class GuidedPractice {
   ///   the group is finished.
   /// - **Some missed:** nothing moves. The missed ones are marked, and the
   ///   next round is a retry holding only those.
-  /// - **Still wrong after two retries:** the mistake leaves the group for
-  ///   the revision group of the same stage, and its own stage and lock do
-  ///   not change. If the rest of the group has been answered right, the
-  ///   group passes in the same step.
+  /// - **Wrong three times in a row** (the first round and two retries):
+  ///   the mistake stays in the group, missed, and the result names it as
+  ///   ready to move ([GuidedRoundResult.readyToMoveItemIds]). It moves to
+  ///   the revision group only when the learner says yes, with
+  ///   [moveToRevision]; if not, it stays and its count carries on (G14).
   ///
   /// A wrong answer in a group never drops a mistake back a stage or locks
   /// one: the retry and the revision group take that place (G6, point 1).
@@ -463,7 +473,6 @@ class GuidedPractice {
     // Mark each mistake the round held as right or missed.
     for (final row in memberRows) {
       if (!rightByItem.containsKey(row.itemId)) continue;
-      if (verdict.toRevision.contains(row.itemId)) continue;
       final missed = verdict.missed.contains(row.itemId);
       final failed = missed ? verdict.failedRetries[row.itemId]! : 0;
       if (row.missedLastRound == missed && row.failedRetries == failed) {
@@ -480,54 +489,9 @@ class GuidedPractice {
       );
     }
 
-    // Move the ones that stayed wrong to the stage's revision group.
-    if (verdict.toRevision.isNotEmpty) {
-      final revision = await _revisionGroupFor(
-        language: group.language,
-        stage: group.stage,
-        now: now,
-      );
-      final there = await _members(revision.id);
-      // A mistake that arrives while the revision group is part-way through
-      // its retries joins the retry, so the group cannot pass without it.
-      final joinsRetry = nextRoundIsRetry(_asMembers(there));
-      var position = there.isEmpty ? 0 : there.last.position + 1;
-      for (final row in memberRows) {
-        if (!verdict.toRevision.contains(row.itemId)) continue;
-        await (database.update(
-          database.practiceGroupItems,
-        )..where((t) => t.id.equals(row.id))).write(
-          PracticeGroupItemsCompanion(
-            groupId: Value(revision.id),
-            position: Value(position++),
-            missedLastRound: Value(joinsRetry),
-            failedRetries: const Value(0),
-            changedAt: Value(now),
-          ),
-        );
-      }
-      await (database.update(database.practiceGroups)
-            ..where((t) => t.id.equals(revision.id)))
-          .write(PracticeGroupsCompanion(changedAt: Value(now)));
-    }
-
-    final staying = [
-      for (final row in memberRows)
-        if (!verdict.toRevision.contains(row.itemId)) row,
-    ];
     final retries = group.retriesAtStage + (verdict.wasRetry ? 1 : 0);
     final GuidedRoundOutcome outcome;
-    if (staying.isEmpty) {
-      outcome = GuidedRoundOutcome.emptied;
-      await _writeGroup(
-        groupId,
-        PracticeGroupsCompanion(
-          retriesAtStage: Value(retries),
-          finished: const Value(true),
-          changedAt: Value(now),
-        ),
-      );
-    } else if (verdict.missed.isNotEmpty) {
+    if (verdict.missed.isNotEmpty) {
       outcome = GuidedRoundOutcome.retry;
       await _writeGroup(
         groupId,
@@ -538,14 +502,120 @@ class GuidedPractice {
       );
     } else {
       outcome = GuidedRoundOutcome.passed;
-      await _pass(group, [for (final row in staying) row.itemId], now);
+      await _pass(group, [for (final row in memberRows) row.itemId], now);
     }
 
     return GuidedRoundResult(
       outcome: outcome,
       group: await _group(groupId),
       missedItemIds: verdict.missed,
-      movedToRevisionItemIds: verdict.toRevision,
+      readyToMoveItemIds: verdict.readyToMove,
+    );
+  });
+
+  /// Moves [itemIds] from their group to the revision group of the same
+  /// stage, after the learner said yes to "move this into a revision group
+  /// so the group can proceed?" (G14). Their own stage and lock do not
+  /// change.
+  ///
+  /// Only mistakes the group's latest round named as ready to move can be
+  /// moved: wrong three times in a row ([retriesBeforeRevision] failed
+  /// retries or more), in a group that is not itself a revision group. If
+  /// everything left in the group has then been answered right, the group
+  /// passes in the same step; if nothing is left, it is emptied.
+  ///
+  /// Throws [GuidedPracticeRefused] when the group is finished or is a
+  /// revision group, or when one of [itemIds] is not ready to move.
+  Future<GuidedRoundResult> moveToRevision({
+    required String groupId,
+    required List<String> itemIds,
+  }) => database.transaction(() async {
+    final now = database.now();
+    final group = await _group(groupId);
+    final memberRows = await _members(groupId);
+    if (group.finished) {
+      throw const GuidedPracticeRefused('This group is finished.');
+    }
+    if (group.isRevision) {
+      throw const GuidedPracticeRefused(
+        'A mistake in a revision group has nowhere else to go.',
+      );
+    }
+    final ready = {
+      for (final row in memberRows)
+        if (row.missedLastRound && row.failedRetries >= retriesBeforeRevision)
+          row.itemId,
+    };
+    final moving = itemIds.toSet();
+    if (moving.isEmpty || !ready.containsAll(moving)) {
+      throw GuidedPracticeRefused(
+        'Only a mistake wrong three times in a row can be moved to the '
+        'revision group: ${moving.difference(ready).toList()}',
+      );
+    }
+
+    final revision = await _revisionGroupFor(
+      language: group.language,
+      stage: group.stage,
+      now: now,
+    );
+    final there = await _members(revision.id);
+    // A mistake that arrives while the revision group is part-way through
+    // its retries joins the retry, so the group cannot pass without it.
+    final joinsRetry = nextRoundIsRetry(_asMembers(there));
+    var position = there.isEmpty ? 0 : there.last.position + 1;
+    for (final row in memberRows) {
+      if (!moving.contains(row.itemId)) continue;
+      await (database.update(
+        database.practiceGroupItems,
+      )..where((t) => t.id.equals(row.id))).write(
+        PracticeGroupItemsCompanion(
+          groupId: Value(revision.id),
+          position: Value(position++),
+          missedLastRound: Value(joinsRetry),
+          failedRetries: const Value(0),
+          changedAt: Value(now),
+        ),
+      );
+    }
+    await (database.update(database.practiceGroups)
+          ..where((t) => t.id.equals(revision.id)))
+        .write(PracticeGroupsCompanion(changedAt: Value(now)));
+
+    final staying = [
+      for (final row in memberRows)
+        if (!moving.contains(row.itemId)) row,
+    ];
+    final stillMissed = [
+      for (final row in staying)
+        if (row.missedLastRound) row.itemId,
+    ];
+    final GuidedRoundOutcome outcome;
+    if (staying.isEmpty) {
+      outcome = GuidedRoundOutcome.emptied;
+      await _writeGroup(
+        groupId,
+        PracticeGroupsCompanion(
+          finished: const Value(true),
+          changedAt: Value(now),
+        ),
+      );
+    } else if (stillMissed.isNotEmpty) {
+      outcome = GuidedRoundOutcome.retry;
+      await _writeGroup(
+        groupId,
+        PracticeGroupsCompanion(changedAt: Value(now)),
+      );
+    } else {
+      outcome = GuidedRoundOutcome.passed;
+      await _pass(group, [for (final row in staying) row.itemId], now);
+    }
+
+    return GuidedRoundResult(
+      outcome: outcome,
+      group: await _group(groupId),
+      missedItemIds: stillMissed,
+      movedToRevisionItemIds: moving.toList(),
     );
   });
 

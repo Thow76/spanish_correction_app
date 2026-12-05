@@ -218,4 +218,52 @@ void main() {
       expect(correctAnswerText(q), 'de → en · soy → estoy');
     });
   });
+
+  group('a round\'s result (step L.10)', () {
+    Question q(String item, GameType game) => Question(
+      id: '$item-${game.name}',
+      item: item,
+      game: game,
+      category: 'Prepositions',
+      type: QuestionType.grammar,
+      prompt: 'Voy **en** la playa.',
+      answers: const ['Voy a la playa.'],
+    );
+
+    GameOutcome outcome(
+      String item,
+      GameType game, {
+      bool correct = true,
+      bool hinted = false,
+    }) => GameOutcome(
+      question: q(item, game),
+      correct: correct,
+      answer: 'a',
+      hinted: hinted,
+    );
+
+    test('a right Repair answer after the hint counts as a miss', () {
+      expect(countsAsRightInRound(outcome('A', GameType.repair)), isTrue);
+      expect(
+        countsAsRightInRound(outcome('A', GameType.repair, hinted: true)),
+        isFalse,
+      );
+      expect(
+        countsAsRightInRound(outcome('A', GameType.repair, correct: false)),
+        isFalse,
+      );
+      expect(countsAsRightInRound(outcome('A', GameType.fillGap)), isTrue);
+    });
+
+    test('a mistake is right only if every one of its answers is', () {
+      final result = roundRightByItem([
+        outcome('A', GameType.repair),
+        outcome('A', GameType.fillGap),
+        outcome('B', GameType.repair, hinted: true),
+        outcome('C', GameType.fillGap),
+        outcome('C', GameType.repair, correct: false),
+      ]);
+      expect(result, {'A': true, 'B': false, 'C': false});
+    });
+  });
 }

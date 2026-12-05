@@ -70,6 +70,7 @@ void main() {
         language: 'spanish',
         stage: 1,
         count: 5,
+        oneKind: true,
         category: PracticeCategory.grammar,
       )).single;
 

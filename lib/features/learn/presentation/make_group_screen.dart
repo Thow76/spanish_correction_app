@@ -10,7 +10,6 @@ import '../../practice/application/learn_start.dart';
 import '../../practice/data/practice_database.dart';
 import '../../practice/domain/guided_rules.dart';
 import '../../practice/domain/practice_subcategory.dart';
-import '../../practice/domain/stage_ladder.dart';
 import 'games/games_preview_screen.dart';
 
 /// The three ways of choosing the mistakes for a Guided group.
@@ -70,7 +69,10 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
 
   /// The learner's choice between one kind and mixed, or null while they
   /// have not changed what the stage starts with.
-  bool? _oneKindChoice;
+  /// One kind (true) or mixed (false), chosen once for the group, which
+  /// keeps it through every stage (decision G14, step L.10). One kind is
+  /// where the choice starts, whatever the stage.
+  bool _oneKindChoice = true;
 
   /// The chosen category. In a mixed group, null means every category.
   String? _category;
@@ -119,11 +121,9 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
       if (playingStageRank(item.ladderStage) == _stage) item,
   ];
 
-  /// Whether the group is of one kind: the learner's choice, or what the
-  /// stage starts with. A subcategory is always one kind.
-  bool get _oneKind =>
-      _chooseBy == _ChooseBy.subcategory ||
-      (_oneKindChoice ?? startsAsOneKind(_stage ?? firstStageRank));
+  /// Whether the group is of one kind: the learner's choice. A subcategory
+  /// is always one kind.
+  bool get _oneKind => _chooseBy == _ChooseBy.subcategory || _oneKindChoice;
 
   int _waitingIn(String category) =>
       _atStage.where((item) => item.category == category).length;
@@ -306,7 +306,6 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
                 selected: stage == _stage,
                 onTap: () => setState(() {
                   _stage = stage;
-                  _oneKindChoice = null;
                   _resetChoice();
                 }),
               ),
