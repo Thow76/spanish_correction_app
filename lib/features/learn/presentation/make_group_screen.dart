@@ -6,6 +6,7 @@ import '../../../shared/design/app_spacing.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../../shared/widgets/primary_action_button.dart';
 import '../../practice/application/guided_practice.dart';
+import '../../practice/application/learn_start.dart';
 import '../../practice/data/practice_database.dart';
 import '../../practice/domain/guided_rules.dart';
 import '../../practice/domain/practice_subcategory.dart';
@@ -27,18 +28,23 @@ enum _ChooseBy { category, subcategory, hand }
 /// the storing itself all come from step P.9 (`GuidedPractice` and
 /// `guided_rules.dart`).
 ///
-/// Until the games' start screen is built (step L.1), this screen is opened
-/// from one entry on the Learn page, and it lists the learner's groups
-/// itself so that a new group can be seen.
+/// It is opened from the "Make a group" entry on the games' start screen
+/// in Learn (step L.1). It also lists the learner's groups itself, so that
+/// a new group can be seen straight away. [onGroupsMade] is called each
+/// time groups are stored, so the daily reminder can be set again.
 class MakeGroupScreen extends StatefulWidget {
   const MakeGroupScreen({
     required this.database,
     required this.language,
+    this.onGroupsMade,
     super.key,
   });
 
   final PracticeDatabase database;
   final Language language;
+
+  /// Called after one or more groups are stored.
+  final VoidCallback? onGroupsMade;
 
   @override
   State<MakeGroupScreen> createState() => _MakeGroupScreenState();
@@ -184,6 +190,7 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
           : 'Your ${made.length} groups are stored. They are in the list '
                 'above.';
       _resetChoice();
+      widget.onGroupsMade?.call();
     } on GuidedPracticeRefused catch (refused) {
       notice = refused.message;
     }
@@ -282,7 +289,7 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
             for (final stage in stages)
               _Choice(
                 key: ValueKey('make-group-stage-$stage'),
-                label: _stageLabel(stage),
+                label: practiceStageName(stage),
                 selected: stage == _stage,
                 onTap: () => setState(() {
                   _stage = stage;
@@ -515,20 +522,6 @@ class _MakeGroupScreenState extends State<MakeGroupScreen> {
   }
 }
 
-/// The name of a stage as the games show it.
-String _stageLabel(int stage) =>
-    stage >= finalRoundRank ? 'Final round' : 'Stage $stage';
-
-/// What a group is made of, in a few words.
-String _kindLabel(PracticeGroup group) => switch (group.kind) {
-  PracticeGroupKind.handPicked => 'Picked by hand',
-  PracticeGroupKind.mixed => 'Mixed',
-  PracticeGroupKind.oneKind =>
-    group.subcategory == null
-        ? group.category
-        : '${group.category}: ${group.subcategory!.label}',
-};
-
 class _GroupRow extends StatelessWidget {
   const _GroupRow({required this.summary});
 
@@ -550,8 +543,8 @@ class _GroupRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${_stageLabel(group.stage)} · ${summary.size} mistakes · '
-            '${_kindLabel(group)}',
+            '${practiceStageName(group.stage)} · ${summary.size} mistakes · '
+            '${practiceGroupKindName(group)}',
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 15,
