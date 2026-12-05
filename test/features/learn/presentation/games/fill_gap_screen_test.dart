@@ -146,4 +146,45 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('typed: a wrong first try shows the hint and gives a second '
+      'try; right then is flagged as hinted', (tester) async {
+    final hinted = questionFromJson(
+      {
+        ...question.toJson(),
+        'prompt': 'Al final, ___ en la fiesta.',
+        'answers': ['nos lo pasamos genial'],
+        'hint': 'In English: we had a great time',
+      }..remove('options'),
+    );
+    final log = GameLog();
+    await pumpGame(
+      tester,
+      FillGapScreen(
+        question: hinted,
+        current: 1,
+        total: 1,
+        onNext: () => log.nexts++,
+        onChecked: log.outcomes.add,
+      ),
+    );
+    final answerField = find.byKey(const ValueKey('game-answer-field'));
+    expect(find.byKey(const ValueKey('game-gap-hint')), findsNothing);
+    await tester.enterText(answerField, 'nos la pasamos bien');
+    await tester.pump();
+    await tapButton(tester);
+    expect(
+      find.text('Not quite. Hint: In English: we had a great time'),
+      findsOneWidget,
+    );
+    expect(log.outcomes, isEmpty);
+    expect(allText(tester), isNot(contains('genial')));
+    // The same answer again cannot be checked.
+    expect(buttonEnabled(tester), isFalse);
+    await tester.enterText(answerField, 'nos lo pasamos genial');
+    await tester.pump();
+    await tapButton(tester);
+    expect(log.outcomes.single.correct, isTrue);
+    expect(log.outcomes.single.hinted, isTrue);
+  });
 }

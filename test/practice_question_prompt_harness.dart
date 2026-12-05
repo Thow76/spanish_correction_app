@@ -14,7 +14,7 @@
 //   mistake (at random, about one in three correct; to review later).
 //
 // What the AI writes: the wrong options for Choose a correction and Fill
-// the gap, the focus line and the hint, the base verb for the typed gap, a
+// the gap, the focus line and the hint, the English for the typed gap's hint, a
 // Matching pair where the point has one, and the rule and meaning lines.
 // Every stage is on his own sentence (Andrew, 5 Dec 2026): no new sentence
 // is written.
@@ -537,7 +537,7 @@ const String goodPrepositionReply = '''
   "wrong_options": ["a", "por", "con"],
   "focus": "Which word follows pensando here?",
   "hint": "Think of the word you use for thinking about something.",
-  "base_verb": "",
+  "english_word": "",
   "match_pair": {"has_pair": true, "left": "pensar", "right": "en"},
   "rule": "pensar en + infinitive",
   "meaning": "to be thinking of doing something"
@@ -633,7 +633,7 @@ void main() {
           'subjunctive',
         ),
       );
-      expect(p, contains('base_verb'));
+      expect(p, contains('english_word'));
       expect(p, contains('"pensar" and "en"'));
     });
 

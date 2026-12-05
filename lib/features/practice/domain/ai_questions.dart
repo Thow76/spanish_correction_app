@@ -343,7 +343,7 @@ Write these:
 
 3. hint: a hint of 12 words at most, in plain spoken English, nudging towards the rule. The focus and the hint must never contain the answer, the corrected words or any option. Use no grammar words except masculine, feminine, singular, plural, past, present and subjunctive.
 
-4. base_verb: when the corrected bold words are one verb form that differs from the learner's (for example "tengas"), the base verb ("tener"). Otherwise an empty string.
+4. english_word: the English for the corrected bold words, as a hint for a learner who has to recall them, for example "to have" for "tengas", or "we had a great time" for "nos lo pasamos genial". Never Spanish. At most 6 words. When there is no sensible English equivalent (for example a lone article or preposition), an empty string.
 
 5. match_pair (Matching): one short pattern pair if the point has one, such as a verb and its preposition ("pensar" and "en") or a short phrase and its meaning in English. Each side at most four words. If the point has no such pair, set has_pair to false and leave both sides empty.
 
@@ -364,7 +364,7 @@ const Map<String, Object?> questionResponseFormat = {
         'wrong_options',
         'focus',
         'hint',
-        'base_verb',
+        'english_word',
         'match_pair',
         'rule',
         'meaning',
@@ -376,7 +376,7 @@ const Map<String, Object?> questionResponseFormat = {
         },
         'focus': {'type': 'string'},
         'hint': {'type': 'string'},
-        'base_verb': {'type': 'string'},
+        'english_word': {'type': 'string'},
         'match_pair': {
           'type': 'object',
           'additionalProperties': false,
@@ -420,7 +420,7 @@ class AiPart {
     required this.wrongOptions,
     required this.focus,
     required this.hint,
-    required this.baseVerb,
+    required this.englishWord,
     required this.hasPair,
     required this.pairLeft,
     required this.pairRight,
@@ -434,8 +434,9 @@ class AiPart {
   final String focus;
   final String hint;
 
-  /// The base verb shown in brackets in Fill the gap typed, or empty.
-  final String baseVerb;
+  /// The English for the corrected words, the hint after a wrong first
+  /// try in Fill the gap typed, or empty.
+  final String englishWord;
   final bool hasPair;
   final String pairLeft;
   final String pairRight;
@@ -469,7 +470,7 @@ AiPart parseAiPart(String text) {
     wrongOptions: [for (final e in options) (e as String).trim()],
     focus: str(decoded, 'focus'),
     hint: str(decoded, 'hint'),
-    baseVerb: str(decoded, 'base_verb'),
+    englishWord: str(decoded, 'english_word'),
     hasPair: hasPair,
     pairLeft: str(pair, 'left'),
     pairRight: str(pair, 'right'),
@@ -517,7 +518,16 @@ List<Map<String, Object?>> assembleQuestions({
     answer: part.boldCorrected,
     ownWording: part.boldWritten,
   );
-  final baseVerb = usableBaseVerb(ai.baseVerb, answer: part.boldCorrected);
+  final englishWord = usableEnglishWord(
+    ai.englishWord,
+    answer: part.boldCorrected,
+  );
+  // Fill the gap typed: no word in brackets (it gives the answer away);
+  // after a wrong first try, the English for the answer, or else the
+  // hint (Andrew, 5 Dec 2026).
+  final typedHint = englishWord.isNotEmpty
+      ? '$englishHintPrefix$englishWord'
+      : ai.hint;
   final hasGap = part.chooseProblem == null;
   return [
     if (hasGap)
@@ -558,10 +568,9 @@ List<Map<String, Object?>> assembleQuestions({
         'id': '${mistake.id}-s4',
         'game': GameType.fillGap.jsonValue,
         ...shared,
-        'prompt': baseVerb.isEmpty
-            ? part.gapPrompt
-            : part.gapPrompt.replaceFirst(gapMark, '$gapMark ($baseVerb)'),
+        'prompt': part.gapPrompt,
         'answers': [part.boldCorrected],
+        if (typedHint.isNotEmpty) 'hint': typedHint,
       },
     {
       'id': '${mistake.id}-s5',
@@ -576,13 +585,17 @@ List<Map<String, Object?>> assembleQuestions({
   ];
 }
 
-/// The base verb to show in brackets, or empty: one word or a short verb
-/// phrase, and never the answer itself.
-String usableBaseVerb(String baseVerb, {required String answer}) {
-  final verb = baseVerb.trim();
-  if (verb.isEmpty || wordCount(verb) > 3) return '';
-  if (normaliseAnswer(verb) == normaliseAnswer(answer)) return '';
-  return verb;
+/// How the English hint starts in Fill the gap typed.
+const String englishHintPrefix = 'In English: ';
+
+/// The English for the answer to show as a hint, or empty: six words at
+/// most, and never the Spanish answer itself.
+String usableEnglishWord(String englishWord, {required String answer}) {
+  final word = englishWord.trim();
+  if (word.isEmpty || wordCount(word) > 6) return '';
+  if (normaliseAnswer(word) == normaliseAnswer(answer)) return '';
+  if (holdsPhrase(word, answer)) return '';
+  return word;
 }
 
 /// The key on a stored Repair question that carries the mistake's
@@ -897,7 +910,7 @@ Map<String, Object?>? matchRoundFrom(List<AiPart> parts) {
 const String writtenByKey = 'written_by';
 // The number goes up when the way questions are written changes, so every
 // mistake is written once more.
-const String writtenByAi = 'ai-3';
+const String writtenByAi = 'ai-4';
 
 /// The questions the app keeps from [questions] after [problems]: a
 /// question a check refused is left out, and when the focus line or the
@@ -919,7 +932,10 @@ List<Map<String, Object?>> keptQuestions(
       if (!dropped.contains((q['id']! as String).split('-').last))
         {
           for (final e in q.entries)
-            if (!(noFocus && (e.key == 'focus' || e.key == 'hint')))
+            if (!(noFocus &&
+                (e.key == 'focus' ||
+                    (e.key == 'hint' &&
+                        !'${e.value}'.startsWith(englishHintPrefix)))))
               e.key: e.value,
           writtenByKey: writtenByAi,
         },

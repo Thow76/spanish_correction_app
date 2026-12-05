@@ -21,7 +21,7 @@ String goodReply(String request, {String? focus, String? hint}) {
     'wrong_options': ['xxuno', 'xxdos', 'xxtres'],
     'focus': focus ?? 'Look at this part',
     'hint': hint ?? 'Think about what fits here.',
-    'base_verb': '',
+    'english_word': '',
     'match_pair': {'has_pair': false, 'left': '', 'right': ''},
     'rule': 'the rule',
     'meaning': 'what it means',
@@ -169,24 +169,26 @@ void main() {
       expect(second.requests, hasLength(2));
     });
 
-    test('a verb form gets its base verb in brackets in the typed gap, '
-        'and never the answer itself', () async {
+    test('the typed gap shows no word in brackets; its hint is the English '
+        'for the answer, or else the hint, and never the answer', () async {
       await addPreviewGroup(database);
-      String withVerb(String verb) => jsonEncode(
+      String withEnglish(String english) => jsonEncode(
         (jsonDecode(goodReply('')) as Map<String, dynamic>)
-          ..['base_verb'] = verb,
+          ..['english_word'] = english,
       );
       // P3: "Soy cansado hoy." corrected to "Estoy cansado hoy."
       final written = (await writerFor(
-        FakeAi([(_) => withVerb('estar')]),
+        FakeAi([(_) => withEnglish('I am')]),
       ).write(await item('P3')))!;
-      expect(written[3]['prompt'], '___ (estar) cansado hoy.');
+      expect(written[3]['prompt'], '___ cansado hoy.');
+      expect(written[3]['hint'], 'In English: I am');
       expect(written[1]['prompt'], '___ cansado hoy.');
 
       final same = (await writerFor(
-        FakeAi([(_) => withVerb('Estoy')]),
+        FakeAi([(_) => withEnglish('Estoy')]),
       ).write(await item('P3')))!;
       expect(same[3]['prompt'], '___ cansado hoy.');
+      expect(same[3]['hint'], isNot(contains('Estoy')));
     });
 
     test('Spot the error is his own sentence: as he wrote it, or about '

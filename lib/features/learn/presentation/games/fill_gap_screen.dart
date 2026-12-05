@@ -18,7 +18,9 @@ import 'game_frame.dart';
 /// When the learner types (Fill the gap typed), the gap is one slot per
 /// word of the answer, each as wide as that word, so he can see how many
 /// words go in and roughly how long each is (Andrew, 5 Dec 2026). What he
-/// types fills the slots word by word.
+/// types fills the slots word by word. There is no word in brackets:
+/// after a wrong first try he gets the hint (the English for the answer,
+/// or else a nudge) and a second try, as in Repair (Andrew, 5 Dec 2026).
 class FillGapScreen extends GameScreen {
   const FillGapScreen({
     required super.question,
@@ -37,6 +39,9 @@ class FillGapScreen extends GameScreen {
 class _FillGapState extends State<FillGapScreen> {
   final TextEditingController _controller = TextEditingController();
   String? _chosen;
+
+  /// Typed only: the first, wrong try, once made; the hint is showing.
+  String? _firstTry;
   bool _checked = false;
   bool _correct = false;
 
@@ -44,7 +49,14 @@ class _FillGapState extends State<FillGapScreen> {
 
   String get _answer => _optionMode ? (_chosen ?? '') : _controller.text;
 
-  bool get _canCheck => !_checked && normaliseAnswer(_answer).isNotEmpty;
+  bool get _hasHint =>
+      !_optionMode && (widget.question.hint?.trim() ?? '').isNotEmpty;
+
+  bool get _canCheck =>
+      !_checked &&
+      normaliseAnswer(_answer).isNotEmpty &&
+      (_firstTry == null ||
+          normaliseAnswer(_answer) != normaliseAnswer(_firstTry!));
 
   @override
   void dispose() {
@@ -56,12 +68,21 @@ class _FillGapState extends State<FillGapScreen> {
     if (!_canCheck) return;
     final answer = _answer;
     final correct = checkChosenOrTyped(widget.question, answer);
+    if (!correct && _hasHint && _firstTry == null) {
+      setState(() => _firstTry = answer);
+      return;
+    }
     setState(() {
       _checked = true;
       _correct = correct;
     });
     widget.onChecked?.call(
-      GameOutcome(question: widget.question, correct: correct, answer: answer),
+      GameOutcome(
+        question: widget.question,
+        correct: correct,
+        hinted: correct && _firstTry != null,
+        answer: answer,
+      ),
     );
   }
 
@@ -150,17 +171,29 @@ class _FillGapState extends State<FillGapScreen> {
         else
           GameAnswerField(
             controller: _controller,
-            state: !_checked
-                ? AnswerFieldState.editing
-                : (_correct
-                      ? AnswerFieldState.correct
-                      : AnswerFieldState.wrong),
+            state: _checked
+                ? (_correct ? AnswerFieldState.correct : AnswerFieldState.wrong)
+                : (_firstTry != null &&
+                          normaliseAnswer(_controller.text) ==
+                              normaliseAnswer(_firstTry!)
+                      ? AnswerFieldState.tryAgain
+                      : AnswerFieldState.editing),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _check(),
             semanticLabel: 'The missing word',
           ),
+        if (_firstTry != null && !_checked)
+          GameNote(
+            'Not quite. Hint: ${q.hint!.trim()}',
+            icon: Icons.lightbulb_outline,
+            key: const ValueKey('game-gap-hint'),
+          ),
         if (_checked)
-          GameResult(correct: _correct, answer: correctAnswerText(q)),
+          GameResult(
+            correct: _correct,
+            hinted: _firstTry != null,
+            answer: correctAnswerText(q),
+          ),
       ],
     );
   }
