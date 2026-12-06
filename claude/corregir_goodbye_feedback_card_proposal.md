@@ -20,7 +20,7 @@ Andrew's notes on the first drafts, 6 Dec 2026 10:40 UTC (word for word): "The c
 
 The drafts were redrawn the same morning with these changes. Claude's reading of "twice the size": the "See feedback" heading made larger (20 instead of 12 points), with the whole card as the button. Tapping the card opens the feedback and takes the card out of the chat; Dismiss stays at the end of the row.
 
-Andrew, 10:43 UTC: "That is fine. And what about my idea to remove the card from the chat on dismiss? Is that the right approach?" Claude agreed that the card goes once tapped, and suggested it also goes when the learner sends another message after it (a new card comes at the next goodbye or on leaving). Asked whether to keep or drop Dismiss. Drafts not yet approved as a whole.
+Andrew, 10:43 UTC: "That is fine. And what about my idea to remove the card from the chat on dismiss? Is that the right approach?" Claude agreed that the card goes once tapped, and suggested it also goes when the learner sends another message after it (a new card comes at the next goodbye or on leaving). Asked "Keep the Dismiss button on the card, or drop it?": Andrew chose **"Keep Dismiss"** (10:49 UTC): Dismiss stays at the end of the row, to clear the card without opening the feedback. Not answered yet: removing the card when the learner sends another message. Drafts not yet approved as a whole.
 
 ## Checked against the code (6 Dec 2026, main at ede6e77)
 
