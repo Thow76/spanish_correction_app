@@ -1,8 +1,8 @@
 # Pending proposal: the feedback card at a chat's goodbye (6 Dec 2026)
 
-**Status: pending.** Nothing in this file is a decision except what is listed under "Andrew's answers so far". The build must not pick anything up from this file. Once Andrew has answered the open questions, the parts he confirms go into `claude/corregir_decision_log.md` (as a revision of B3, step 7) and `claude/corregir_reset_brief_and_build_plan.md` (section 3 and the Build waves table), with his words quoted.
+**Status: decided 6 Dec 2026 as B3b.** The decision is recorded in `claude/corregir_decision_log.md` (B3b) and the build steps in `claude/corregir_reset_brief_and_build_plan.md` (slice 4, steps 4.5a, 4.5b, 4.6 and 4.7; waves 8 and 9). This file keeps Andrew's note and each question and answer word for word, for reference. Where it and the decision log differ, the decision log wins. The step names G.1a, G.2, G.3 and G.1b in Claude's original overview below became 4.5a, 4.6, 4.7 and 4.5b, so they are not confused with the games' stage G.
 
-## Andrew's answers so far
+## Andrew's answers
 
 1. **What happens to Build step 4.2 (the strip, PR 244, merged 6 Dec 2026).** Asked 6 Dec 2026: "What should happen to the strip you just tried?" Andrew chose **"Merge it as it is"**: the strip goes into the app for now and the next build steps go ahead; the goodbye card is built later as its own steps and replaces the strip.
 2. **Pop-up or a card in the chat.** Asked 6 Dec 2026: "How should the feedback offer appear when you say goodbye?" Andrew chose **"A card in the chat"**: it shows up as a last message from the app under the partner's reply; the chat isn't blocked, and the card is still there when the chat is reopened.
@@ -109,3 +109,5 @@ What Andrew would try on his phone once built: a chat where he says goodbye afte
 
 * The unexpected History card. A chat card dated today with "Nothing to suggest", for a chat Andrew didn't recognise. Claude's reading: probably an earlier chat whose messages were checked today, since cards look as if they take the date of the check. Not confirmed. Opening the card shows which chat it is.
 * The "muito" message. Andrew's chat with "muito" in place of "muy" was left before the goodbye. Leaving should have checked it and put it on that chat's History card. Whether the card shows it is not yet confirmed. If the card says "Nothing to suggest", that is a problem with the check (step 4.1) and should be looked at separately.
+
+8. **When it is built.** Asked 6 Dec 2026: "When should the goodbye card be built?" Andrew chose **"Alongside the last games step"** (10:51 UTC): three steps join wave 8 with the games' language setting, and the goodbye mark in the app follows in a new wave 9.
