@@ -9,6 +9,7 @@ import '../../corrections/application/correction_service.dart';
 import '../../conversation/presentation/partner_settings_screen.dart';
 import '../../corrections/application/submit_correction_use_case.dart';
 import '../../history/presentation/history_screen.dart';
+import '../../history/presentation/open_chat_feedback.dart';
 import '../../conversation/application/chat_services.dart';
 import '../../conversation/application/greeting_notifications.dart';
 import '../../conversation/data/chat_microphone_settings_store.dart';
@@ -245,7 +246,15 @@ class _AppShellState extends State<AppShell> {
       if (_hasHome)
         HomeScreen(
           onCheckAPhrase: _openCheckAPhrase,
-          chatServices: widget.chatServices,
+          chatServices: widget.chatServices?.withFeedback(
+            // See on the strip opens the chat's History card (step 4.2).
+            (context, chatId) => openChatFeedback(
+              context,
+              chatId: chatId,
+              repositoryController: widget.repositoryController,
+              saveCorrectionUseCase: saveCorrectionUseCase,
+            ),
+          ),
           language: widget.language,
           greetingWanted: widget.greetingNotifications?.chatWanted,
           onGreetingOpened: _onGreetingOpened,

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../shared/design/app_colors.dart';
 import '../../../shared/design/app_spacing.dart';
 import '../../corrections/domain/correction_input_mode.dart';
+import '../../corrections/domain/correction_response.dart';
 import '../application/chat_conversation.dart';
 import '../application/chat_services.dart';
 import '../domain/chat.dart';
 import '../domain/chat_day.dart';
+import '../domain/sitting_strip.dart';
 
 /// The title shown on a chat the partner has not named yet, as drawn in the
 /// mock-up (decision B3, step 4a).
@@ -28,6 +30,15 @@ const untitledChatTitle = 'Nuevo chat';
 /// learner leaving), the learner's messages since the last check go
 /// through the check, behind the chat, and the results are added to the
 /// chat's History card (build step 4.1).
+///
+/// If that check finds something while the learner is still in the chat,
+/// a one-line strip appears above the message field: "N issues, N
+/// suggestions from this chat", See, and a cross (build step 4.2,
+/// decision B3 step 7). See opens the chat's History card, and Back
+/// returns to the chat. The cross, or leaving the chat, closes the strip
+/// for good; what was found stays on the History card. A later sitting
+/// that finds more brings a new strip. The learner can keep typing with
+/// the strip there.
 ///
 /// A chat has two endings (decisions B3 and E1, build step 3.5). The soft
 /// goodbye at about ten exchanges changes nothing here: the learner can
@@ -116,6 +127,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// True while the partner writes a greeting chat's opener (step 5.3).
   bool _writingOpener = false;
+
+  /// What the strip shows (build step 4.2), or null when there is none.
+  SittingStrip? _strip;
+
+  /// Goes up each time the learner leaves the chat on the screen for a new
+  /// one. A check that finishes after that brings no strip.
+  int _stripRound = 0;
 
   @override
   void initState() {
@@ -216,14 +234,34 @@ class _ChatScreenState extends State<ChatScreen> {
       _show(await _conversation.addPartnerReply(_chat));
       if (_chat.hasEnded) _stopSpeechAtTheEnd();
       // The goodbye, or the sign-off at the size limit, ends a sitting
-      // (build step 4.1). The check runs behind the chat.
-      _conversation.checkIfSittingEnded(_chat);
+      // (build step 4.1). The check runs behind the chat; if it finds
+      // something, the strip appears (build step 4.2).
+      final found = _conversation.checkIfSittingEnded(_chat);
+      if (found != null) _showStripWhenChecked(found);
       _show(await _conversation.addTitleIfMissing(_chat));
     } catch (_) {
       _replyFailed = true;
     }
     if (mounted) setState(() => _busy = false);
     _scrollToEnd();
+  }
+
+  /// Shows the strip once the check of the sitting just ended has come
+  /// back, if it found something and the learner is still in the chat.
+  Future<void> _showStripWhenChecked(Future<CorrectionResponse?> found) async {
+    final round = _stripRound;
+    final chatId = _chat.id;
+    final strip = SittingStrip.of(chatId, await found);
+    if (strip == null || !mounted || round != _stripRound) return;
+    setState(() => _strip = strip);
+  }
+
+  /// See on the strip: opens the chat's History card. Back returns here.
+  void _openFeedback() {
+    final open = widget.services.openFeedback;
+    final strip = _strip;
+    if (open == null || strip == null) return;
+    open(context, strip.chatId);
   }
 
   void _show(Chat chat) {
@@ -254,6 +292,9 @@ class _ChatScreenState extends State<ChatScreen> {
     // Leaving the ended chat: anything in it not yet checked is checked.
     _conversation.learnerLeft(_chat);
     setState(() {
+      // Leaving the chat closes its strip for good (build step 4.2).
+      _stripRound++;
+      _strip = null;
       _chat = _conversation.newChat(_chat.language);
       _busy = false;
       _replyFailed = false;
@@ -374,6 +415,14 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: AppColors.textPrimary.withValues(alpha: 0.12),
                 ),
                 Expanded(child: _messages()),
+                if (_strip != null)
+                  _Strip(
+                    line: _strip!.line,
+                    onSee: widget.services.openFeedback == null
+                        ? null
+                        : _openFeedback,
+                    onClose: () => setState(() => _strip = null),
+                  ),
                 if (!_chat.hasEnded && _micLine != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -512,6 +561,72 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.arrow_upward),
             color: AppColors.cyan,
             disabledColor: AppColors.textDisabled,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The one-line strip above the message field after a sitting's check
+/// found something (build step 4.2, decision B3 screen 7a): the count, See
+/// and a cross.
+class _Strip extends StatelessWidget {
+  const _Strip({
+    required this.line,
+    required this.onSee,
+    required this.onClose,
+  });
+
+  final String line;
+
+  /// Null where History cannot be opened from the chat; See is then left
+  /// out.
+  final VoidCallback? onSee;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('chat-strip'),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        0,
+      ),
+      padding: const EdgeInsets.only(left: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              line,
+              key: const ValueKey('chat-strip-line'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          if (onSee != null)
+            TextButton(
+              key: const ValueKey('chat-strip-see'),
+              onPressed: onSee,
+              style: TextButton.styleFrom(foregroundColor: AppColors.cyan),
+              child: const Text('See'),
+            ),
+          IconButton(
+            key: const ValueKey('chat-strip-close'),
+            tooltip: 'Close',
+            onPressed: onClose,
+            icon: const Icon(Icons.close, size: 18),
+            color: AppColors.textSecondary,
           ),
         ],
       ),

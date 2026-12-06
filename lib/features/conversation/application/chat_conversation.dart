@@ -1,6 +1,7 @@
 import '../../../core/enums/language.dart';
 import '../../../core/services/prompts/partner_prompt.dart';
 import '../../corrections/domain/correction_input_mode.dart';
+import '../../corrections/domain/correction_response.dart';
 import '../data/partner_client.dart';
 import '../domain/chat.dart';
 import 'chat_repository.dart';
@@ -124,11 +125,17 @@ class ChatConversation {
 
   /// Starts the check after a sitting if the partner's newest reply in
   /// [chat] ended one: the soft goodbye, or the sign-off at the size
-  /// limit. Nothing waits for it.
-  void checkIfSittingEnded(Chat chat) {
+  /// limit. The chat does not wait for it.
+  ///
+  /// Gives back what the check will find, for the strip in the chat view
+  /// (build step 4.2), or null when no check was started. The result is
+  /// itself null when there was nothing new to check or the check could
+  /// not be made; it never throws.
+  Future<CorrectionResponse?>? checkIfSittingEnded(Chat chat) {
     if (SittingCheck.replyEndsSitting(chat)) {
-      _sittingCheck?.run(chat);
+      return _sittingCheck?.run(chat);
     }
+    return null;
   }
 
   /// The learner has left [chat], which ends a sitting: starts the check
