@@ -14,7 +14,11 @@
 
 ## Drafts
 
-Draft screens of the card in the chat, for Andrew to approve before anything is built (6 Dec 2026): https://claude.ai/artifact/4eL6jwxJjuqkW87TtsPabC. Four screens: goodbye said with "Checking…", the check back with counts, See feedback and Dismiss, nothing to correct, and the card waiting when a chat left without a goodbye is reopened. Not yet approved.
+Draft screens of the card in the chat, for Andrew to approve before anything is built (6 Dec 2026): https://claude.ai/artifact/4eL6jwxJjuqkW87TtsPabC. Four screens: goodbye said with "Checking…", the check back with counts, See feedback and Dismiss, nothing to correct, and the card waiting when a chat left without a goodbye is reopened.
+
+Andrew's notes on the first drafts, 6 Dec 2026 10:40 UTC (word for word): "The card is overly large. "The Feedback on this chat" should be changee to "See feedback" Make the message bubble twice the size and tappable rather than wrapping see feedback in a large pill. Remove the subtitle 3 isssues, 2 suggestions and just use the coloured pills. Dismiss should appear at the end of the row with "See feeback". Also I think I need to update the behaviour as if it is tapped then the card is removed from the chat. Otherwise there isn't any need to dismiss as the user can just leave the chat as the card isn't blocking anything"
+
+The drafts were redrawn the same morning with these changes. Claude's reading of "twice the size": the "See feedback" heading made larger (20 instead of 12 points), with the whole card as the button. Tapping the card opens the feedback and takes the card out of the chat; Dismiss stays at the end of the row. Not yet approved.
 
 ## Checked against the code (6 Dec 2026, main at ede6e77)
 
