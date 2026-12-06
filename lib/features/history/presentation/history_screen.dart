@@ -6,13 +6,13 @@ import '../../../shared/design/app_spacing.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../../shared/widgets/empty_state_panel.dart';
 import '../../corrections/application/correction_repository_controller.dart';
-import '../../corrections/application/correction_service_exception.dart';
 import '../../corrections/domain/error_category.dart';
 import '../../corrections/presentation/corrections_screen.dart';
 import '../../saved/application/save_correction_use_case.dart';
 import '../domain/correction_submission.dart';
 import '../domain/history_card_points.dart';
 import 'chat_card_screen.dart';
+import 'open_chat_feedback.dart';
 
 /// History (build step 4.3, decisions B3 and C1): chats and checked texts
 /// listed together, newest first, under Today, This Week and Older.
@@ -197,34 +197,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   /// Saves one point, tapped on an opened card, through the same path as
   /// everywhere else (so the games get their copy too).
-  Future<void> _saveOne(
-    CorrectionSubmission submission,
-    CardPoint entry,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await _save(submission, entry);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Saved for later')));
-    } catch (error) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(_messageFor(error))));
-    }
-  }
+  Future<void> _saveOne(CorrectionSubmission submission, CardPoint entry) =>
+      saveCardPointWithMessage(
+        context,
+        saveCorrectionUseCase: widget.saveCorrectionUseCase,
+        submission: submission,
+        entry: entry,
+      );
 
-  Future<void> _save(CorrectionSubmission submission, CardPoint entry) {
-    // On a chat's card the point is saved with the text of its own
-    // sitting, not of the whole chat (step 4.1).
-    return widget.saveCorrectionUseCase(
-      correction: entry.point,
-      originalSentence: entry.check.originalText,
-      correctedSentence: entry.check.correctedText,
-      language: submission.language,
-      chatId: submission.chatId,
-    );
-  }
+  Future<void> _save(CorrectionSubmission submission, CardPoint entry) =>
+      saveCardPoint(
+        saveCorrectionUseCase: widget.saveCorrectionUseCase,
+        submission: submission,
+        entry: entry,
+      );
 
   /// A card swiped right: saves the points in the chosen chips, or asks
   /// whether to save everything when no chip is chosen. Points already in
@@ -279,7 +265,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           SnackBar(content: Text('Saved ${_points(count)} for later')),
         );
     } catch (error) {
-      final message = _messageFor(error);
+      final message = saveProblemMessage(error);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -384,21 +370,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       );
     }
-  }
-
-  String _messageFor(Object error) {
-    if (error is! CorrectionServiceException) {
-      return 'Something went wrong. Please try again.';
-    }
-    return switch (error.reason) {
-      CorrectionFailureReason.missingConfiguration =>
-        'OpenAI API key is missing.',
-      CorrectionFailureReason.networkUnavailable =>
-        'No internet available. Please check your connection.',
-      CorrectionFailureReason.apiFailure ||
-      CorrectionFailureReason.invalidResponse =>
-        'Something went wrong. Please try again.',
-    };
   }
 }
 

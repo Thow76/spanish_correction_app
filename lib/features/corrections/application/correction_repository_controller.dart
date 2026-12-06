@@ -73,13 +73,7 @@ class CorrectionRepositoryController extends ChangeNotifier {
     required CorrectionResponse sitting,
     required DateTime at,
   }) async {
-    CorrectionSubmission? card;
-    for (final stored in await _repository.getRecentSubmissions()) {
-      if (stored.chatId == chatId) {
-        card = stored;
-        break;
-      }
-    }
+    final card = await chatCard(chatId);
     final next = card == null || card.sittings.isEmpty
         ? CorrectionSubmission.ofChat(
             chatId: chatId,
@@ -90,6 +84,15 @@ class CorrectionRepositoryController extends ChangeNotifier {
         : card.withSitting(sitting, at: at);
     await addSubmission(next);
     return next;
+  }
+
+  /// The History card of the chat with [chatId], whatever language History
+  /// is showing, or null if the chat has none (yet).
+  Future<CorrectionSubmission?> chatCard(String chatId) async {
+    for (final stored in await _repository.getRecentSubmissions()) {
+      if (stored.chatId == chatId) return stored;
+    }
+    return null;
   }
 
   Future<void> removeSubmission(String id) async {
